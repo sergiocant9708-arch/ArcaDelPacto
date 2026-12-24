@@ -15,6 +15,7 @@ import android.widget.TextView;
 final class Ui {
     static final int NOCHE = 0xFF0F0D1C, NOCHE2 = 0xFF231A3D, TARJETA = 0xFF1D1933;
     static final int ORO = 0xFFE8C468, ORO_OSCURO = 0xFF9A6F1E, CREMA = 0xFFF5EEDC, GRIS = 0xFFA9A2C0;
+    static final int ROJO_NUMERO = 0xFF8C1C2B;
 
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);

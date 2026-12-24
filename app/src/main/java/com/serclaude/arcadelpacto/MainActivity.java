@@ -169,6 +169,12 @@ public class MainActivity extends Activity {
         heroe.setElevation(dp(8));
         v.addView(heroe, Ui.margen(this, -1, -2, 0, 20, 0, 6));
 
+        TextView juegos = Ui.boton(this, "✦  Juegos bíblicos  ✦", 17, Ui.CREMA,
+                Ui.fondo(this, 20, 0xFF7A3FA0, 0xFF27506B), x -> startActivity(new Intent(this, Juegos.class)));
+        juegos.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        juegos.setMinHeight(dp(64));
+        v.addView(juegos, Ui.margen(this, -1, -2, 4, 8, 4, 4));
+
         String ultimo = prefs.getString("ultimo", null);
         String[] u = ultimo == null ? new String[]{"Gen", "1"} : ultimo.split(" ");
         boolean aviso = prefs.getBoolean("aviso", false);
