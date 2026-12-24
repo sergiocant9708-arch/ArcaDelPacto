@@ -123,7 +123,7 @@ public class MainActivity extends Activity {
         TextView titulo = etiqueta("Arca del Pacto", 28);
         titulo.setTypeface(Typeface.SERIF, Typeface.BOLD);
         v.addView(titulo);
-        v.addView(etiqueta("Biblia católica · Torres Amat", 14));
+        v.addView(etiqueta(biblia.importada() ? "Biblia católica · archivo importado" : "Biblia católica · Torres Amat", 14));
 
         String[] hoy = Biblia.lecturaDelDia().split(" ");
         v.addView(boton("Lectura de hoy: " + biblia.libro(hoy[0]).nombre + " " + hoy[1], x -> abrirHoy()));
@@ -137,6 +137,15 @@ public class MainActivity extends Activity {
         boolean aviso = prefs.getBoolean("aviso", false);
         v.addView(boton(aviso ? String.format(Locale.ROOT, "Aviso diario: %02d:%02d",
                 prefs.getInt("hora", 7), prefs.getInt("minuto", 0)) : "Activar aviso diario", x -> configurarAviso()));
+
+        v.addView(boton("Cargar otra Biblia desde un archivo", x -> startActivityForResult(
+                new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)));
+        if (biblia.importada()) {
+            v.addView(boton("Volver a Torres Amat", x -> {
+                Biblia.archivoPropio(this).delete();
+                inicio();
+            }));
+        }
 
         String testamento = "";
         for (Biblia.Libro l : biblia.libros) {
@@ -180,6 +189,16 @@ public class MainActivity extends Activity {
             });
         }
         d.show();
+    }
+
+    @Override
+    protected void onActivityResult(int pedido, int resultado, Intent datos) {
+        super.onActivityResult(pedido, resultado, datos);
+        if (pedido != 2 || resultado != RESULT_OK || datos == null) return;
+        boolean bien = Biblia.importar(this, datos.getData());
+        Toast.makeText(this, bien ? "Biblia cargada" : "Ese archivo no sirve: debe ser un .sqlite con los 73 libros",
+                Toast.LENGTH_LONG).show();
+        inicio();
     }
 
     // ---------- Lector ----------
@@ -293,7 +312,11 @@ public class MainActivity extends Activity {
     // ---------- Subrayados ----------
 
     private String clave() {
-        return "s " + codigo + " " + capitulo;
+        return prefijo() + codigo + " " + capitulo;
+    }
+
+    private String prefijo() {
+        return biblia.importada() ? "s2 " : "s ";
     }
 
     private JSONArray marcas(String clave) {
@@ -366,7 +389,7 @@ public class MainActivity extends Activity {
         Map<String, ?> todo = new TreeMap<>(prefs.getAll());
         for (Biblia.Libro l : biblia.libros) {
             for (int cap = 1; cap <= l.capitulos; cap++) {
-                String k = "s " + l.codigo + " " + cap;
+                String k = prefijo() + l.codigo + " " + cap;
                 if (!todo.containsKey(k)) continue;
                 JSONArray m = marcas(k);
                 try {

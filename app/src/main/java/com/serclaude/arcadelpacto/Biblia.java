@@ -1,12 +1,17 @@
 package com.serclaude.arcadelpacto;
 
 import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.net.Uri;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -70,9 +75,60 @@ final class Biblia {
         return libros.get(0);
     }
 
+    static File archivoPropio(Context c) {
+        return new File(c.getFilesDir(), "biblia.sqlite");
+    }
+
+    boolean importada() {
+        return archivoPropio(context).exists();
+    }
+
+    /** Copia al teléfono el archivo elegido, solo si tiene los 73 libros en el formato esperado. */
+    static boolean importar(Context c, Uri origen) {
+        File temporal = new File(c.getFilesDir(), "importando.sqlite");
+        try (InputStream in = c.getContentResolver().openInputStream(origen);
+             FileOutputStream out = new FileOutputStream(temporal)) {
+            byte[] buffer = new byte[65536];
+            int n;
+            while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+        } catch (IOException | RuntimeException e) {
+            temporal.delete();
+            return false;
+        }
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(temporal.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+             Cursor q = db.rawQuery("select count(distinct b.osis) from books b join verses v using(book_id)", null)) {
+            if (!q.moveToFirst() || q.getInt(0) < 73) {
+                temporal.delete();
+                return false;
+            }
+        } catch (RuntimeException e) {
+            temporal.delete();
+            return false;
+        }
+        return temporal.renameTo(archivoPropio(c));
+    }
+
+    private JSONArray deArchivo(String codigo, int cap) throws JSONException {
+        JSONArray lista = new JSONArray();
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(archivoPropio(context).getPath(), null,
+                     SQLiteDatabase.OPEN_READONLY);
+             Cursor q = db.rawQuery("select v.verse, v.text from verses v join books b using(book_id)"
+                     + " where b.osis = ? and v.chapter = " + cap + " order by v.verse", new String[]{codigo})) {
+            int esperado = 1;
+            while (q.moveToNext()) {
+                // los saltos de numeración quedan marcados como faltantes
+                for (; esperado < q.getInt(0); esperado++) lista.put(new JSONArray().put(esperado).put(""));
+                lista.put(new JSONArray().put(q.getInt(0)).put(q.getString(1).trim()));
+                esperado = q.getInt(0) + 1;
+            }
+        }
+        return lista;
+    }
+
     /** Versículos de un capítulo: cada uno es [número, texto]. */
     JSONArray capitulo(String codigo, int cap) {
         try {
+            if (importada()) return deArchivo(codigo, cap);
             if (!codigo.equals(cacheCodigo)) {
                 cache = new JSONArray(leer(codigo + ".json"));
                 cacheCodigo = codigo;
