@@ -104,6 +104,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (i.getBooleanExtra("hoy", false)) abrirHoy();
+        if (i.hasExtra("libro")) elegirCapitulo(biblia.libro(i.getStringExtra("libro")));
     }
 
     @Override

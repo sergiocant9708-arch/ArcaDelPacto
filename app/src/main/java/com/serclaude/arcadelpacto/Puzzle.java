@@ -17,7 +17,12 @@ final class Puzzle {
 
     /** Sopa de letras de n x n con las palabras en horizontal, vertical o diagonal. */
     static char[][] sopa(List<String> palabras, int n, Random r) {
-        int[][] dirs = {{0, 1}, {1, 0}, {1, 1}, {-1, 1}};
+        return sopa(palabras, n, r, 4);
+    }
+
+    /** cuantasDirs: 2 derecha y abajo, 4 con diagonales, 8 también al revés. */
+    static char[][] sopa(List<String> palabras, int n, Random r, int cuantasDirs) {
+        int[][] dirs = {{0, 1}, {1, 0}, {1, 1}, {-1, 1}, {0, -1}, {-1, 0}, {-1, -1}, {1, -1}};
         List<String> orden = new ArrayList<>(palabras);
         Collections.sort(orden, (a, b) -> b.length() - a.length());
         for (int intento = 0; intento < 200; intento++) {
@@ -26,7 +31,7 @@ final class Puzzle {
             for (String p : orden) {
                 boolean puesta = false;
                 for (int k = 0; k < 400 && !puesta; k++) {
-                    int[] d = dirs[r.nextInt(dirs.length)];
+                    int[] d = dirs[r.nextInt(cuantasDirs)];
                     int f = r.nextInt(n), c = r.nextInt(n);
                     int ff = f + d[0] * (p.length() - 1), cf = c + d[1] * (p.length() - 1);
                     if (ff < 0 || ff >= n || cf < 0 || cf >= n) continue;

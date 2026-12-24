@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -14,25 +15,41 @@ import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.Chronometer;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.Set;
 
 /** Juegos bíblicos: sopa de letras, crucigrama, pronunciación y enseñanzas. */
 public class Juegos extends Activity {
-    private static final int N = 11, VERDE = 0xFF2F8F5B, ROJO = 0xFF8C3540;
+    private static final int VERDE = 0xFF2F8F5B, ROJO = 0xFF8C3540;
     private final Random azar = new Random();
+    private int n = 11, nivel = 1;
+    private static final String[] NIVELES = {"Fácil", "Normal", "Difícil"};
+    private static final int[] COLORES = {0xAAE53935, 0xAA1E88E5, 0xAA43A047, 0xAAFB8C00, 0xAA8E24AA,
+            0xAA00ACC1, 0xAAD81B60, 0xAA7CB342, 0xAA5E35B1, 0xAAF4511E};
+    private final List<int[]> hechas = new ArrayList<>();
+    private boolean[][] malas;
+    private TextView progreso;
     private boolean enMenu = true;
     private Biblia biblia;
     private TextToSpeech voz;
@@ -43,7 +60,6 @@ public class Juegos extends Activity {
     // sopa
     private char[][] letras;
     private List<String> pendientes;
-    private boolean[][] halladas;
     private TextView lista;
     private String[] tema;
     private int inicioF, inicioC, finF = -1, finC = -1;
@@ -93,25 +109,61 @@ public class Juegos extends Activity {
     private void menu() {
         LinearLayout v = pantalla("Juegos bíblicos", "Aprende jugando");
         enMenu = true;
-        opcion(v, "Sopa de letras", "Personas, lugares y libros", 0xFF27506B, x -> sopa());
-        opcion(v, "Crucigrama", "Pistas sobre la historia sagrada", 0xFF5B2F6E, x -> crucigrama());
-        opcion(v, "Pronunciación", "Escucha y repite nombres difíciles", 0xFF2F5E47, x -> pronunciacion());
-        opcion(v, "Enseñanzas", "Lo que nos deja cada libro", 0xFF6B4A1E, x -> libros());
         int mejor = getSharedPreferences("arca", MODE_PRIVATE).getInt("reto", 0);
-        opcion(v, "Reto: ¿qué libro es?", "Mejor puntaje: " + mejor + " de 10", 0xFF7A2E35, x -> reto(1, 0));
+        LinearLayout f = null;
+        Object[][] juegos = {
+            {"🔤", "Sopa de letras", 0xFF27506B, (Runnable) this::sopa},
+            {"✏️", "Crucigrama", 0xFF5B2F6E, (Runnable) this::crucigrama},
+            {"🎨", "Pintar", 0xFFB4532A, (Runnable) this::pintar},
+            {"🪢", "Ahorcado", 0xFF37474F, (Runnable) this::ahorcado},
+            {"🃏", "Memorama", 0xFF1F6F78, (Runnable) this::memorama},
+            {"📚", "Ordena los libros", 0xFF8A6A1F, (Runnable) this::ordenar},
+            {"📝", "Completa el versículo", 0xFF6D3B5E, (Runnable) this::completar},
+            {"❓", "¿Qué libro es? (" + mejor + "/10)", 0xFF7A2E35, (Runnable) () -> reto(1, 0)},
+            {"🗣️", "Pronunciación", 0xFF2F5E47, (Runnable) this::pronunciacion},
+            {"💡", "Enseñanzas", 0xFF6B4A1E, (Runnable) this::libros},
+        };
+        for (int i = 0; i < juegos.length; i++) {
+            if (i % 2 == 0) {
+                f = new LinearLayout(this);
+                v.addView(f);
+            }
+            Object[] j = juegos[i];
+            LinearLayout c = Ui.columna(this);
+            c.setGravity(Gravity.CENTER);
+            c.setPadding(dp(8), dp(16), dp(8), dp(16));
+            c.setBackground(Ui.pulsable(Ui.fondo(this, 22, (int) j[2], Ui.TARJETA)));
+            TextView icono = Ui.texto(this, (String) j[0], 34, Ui.CREMA);
+            icono.setGravity(Gravity.CENTER);
+            c.addView(icono);
+            TextView nombre = Ui.serif(this, (String) j[1], 15, Ui.CREMA);
+            nombre.setGravity(Gravity.CENTER);
+            c.addView(nombre);
+            c.setOnClickListener(x -> ((Runnable) j[3]).run());
+            LinearLayout.LayoutParams p = Ui.margen(this, 0, -1, 5, 10, 5, 0);
+            p.weight = 1;
+            f.addView(c, p);
+            c.setAlpha(0);
+            c.setScaleX(0.7f);
+            c.setScaleY(0.7f);
+            c.animate().alpha(1).scaleX(1).scaleY(1).setStartDelay(i * 45L).setDuration(280);
+        }
     }
 
-    private void opcion(LinearLayout v, String titulo, String detalle, int color, View.OnClickListener al) {
-        LinearLayout c = Ui.columna(this);
-        c.setPadding(dp(20), dp(18), dp(20), dp(18));
-        c.setBackground(Ui.pulsable(Ui.fondo(this, 20, color, Ui.TARJETA)));
-        c.addView(Ui.serif(this, titulo, 21, Ui.CREMA));
-        c.addView(Ui.texto(this, detalle, 13, Ui.GRIS));
-        c.setOnClickListener(al);
-        v.addView(c, Ui.margen(this, -1, -2, 0, 12, 0, 0));
-        c.setAlpha(0);
-        c.setTranslationX(dp(60));
-        c.animate().alpha(1).translationX(0).setStartDelay(v.getChildCount() * 60L).setDuration(300);
+    private void niveles(LinearLayout v, Runnable otra) {
+        LinearLayout f = new LinearLayout(this);
+        for (int i = 0; i < 3; i++) {
+            int k = i;
+            TextView t = Ui.boton(this, NIVELES[i], 14, i == nivel ? Ui.NOCHE : Ui.GRIS,
+                    Ui.fondo(this, 22, i == nivel ? Ui.ORO : Ui.TARJETA), x -> {
+                        nivel = k;
+                        otra.run();
+                    });
+            LinearLayout.LayoutParams p = Ui.margen(this, 0, -2, 3, 10, 3, 0);
+            p.weight = 1;
+            f.addView(t, p);
+        }
+        v.addView(f);
     }
 
     private LinearLayout pantalla(String titulo, String detalle) {
@@ -147,26 +199,71 @@ public class Juegos extends Activity {
         String[] nuevo;
         do nuevo = Banco.TEMAS[azar.nextInt(Banco.TEMAS.length)];
         while (nuevo == tema);
-        tema = nuevo;
-        pendientes = new ArrayList<>(Arrays.asList(tema).subList(1, tema.length));
-        letras = Puzzle.sopa(pendientes, N, azar);
-        halladas = new boolean[N][N];
+        sopaDe(nuevo);
+    }
+
+    private void sopaDe(String[] elegido) {
+        tema = elegido;
+        n = new int[]{9, 11, 13}[nivel];
+        List<String> todas = new ArrayList<>(Arrays.asList(tema).subList(1, tema.length));
+        Collections.shuffle(todas, azar);
+        pendientes = new ArrayList<>();
+        for (String p : todas)
+            if (p.length() <= n && pendientes.size() < new int[]{6, 8, 10}[nivel]) pendientes.add(p);
+        String[] jugadas = pendientes.toArray(new String[0]);
+        letras = Puzzle.sopa(pendientes, n, azar, new int[]{2, 4, 8}[nivel]);
+        hechas.clear();
         finF = -1;
 
         LinearLayout v = pantalla("Sopa de letras", tema[0] + " · desliza el dedo sobre la palabra");
-        v.addView(new Tablero(this, true), Ui.margen(this, -1, -2, 0, 14, 0, 14));
+        niveles(v, () -> sopaDe(tema));
+        Chronometer reloj = new Chronometer(this);
+        reloj.setTextColor(Ui.ORO);
+        reloj.setTextSize(18);
+        reloj.setGravity(Gravity.CENTER);
+        reloj.start();
+        v.addView(reloj, Ui.margen(this, -1, -2, 0, 8, 0, 0));
+        tablero = new Tablero(this, true);
+        v.addView(tablero, Ui.margen(this, -1, -2, 0, 8, 0, 12));
         lista = Ui.texto(this, "", 17, Ui.CREMA);
         lista.setGravity(Gravity.CENTER);
+        lista.setLineSpacing(0, 1.3f);
+        lista.setTag(jugadas);
         v.addView(lista);
-        v.addView(boton("Otro tema", x -> sopa()), Ui.margen(this, -1, -2, 0, 16, 0, 0));
+        v.addView(boton("Pista", x -> pistaSopa()), Ui.margen(this, -1, -2, 0, 14, 0, 0));
+        v.addView(boton("Otro tema", x -> sopa()), Ui.margen(this, -1, -2, 0, 10, 0, 0));
         listar();
     }
 
     private void listar() {
+        String[] jugadas = (String[]) lista.getTag();
         StringBuilder t = new StringBuilder();
-        for (int i = 1; i < tema.length; i++)
-            t.append(pendientes.contains(tema[i]) ? tema[i] : "✓ " + tema[i].toLowerCase()).append(i < tema.length - 1 ? "   " : "");
+        for (String p : jugadas)
+            t.append(pendientes.contains(p) ? p : "✓ " + p.toLowerCase()).append("   ");
         lista.setText(t);
+    }
+
+    /** Dice dónde empieza una de las palabras que faltan. */
+    private void pistaSopa() {
+        if (pendientes.isEmpty()) return;
+        String p = pendientes.get(azar.nextInt(pendientes.size()));
+        int[][] d = {{0, 1}, {1, 0}, {1, 1}, {-1, 1}, {0, -1}, {-1, 0}, {-1, -1}, {1, -1}};
+        for (int f = 0; f < n; f++)
+            for (int c = 0; c < n; c++)
+                for (int[] k : d) {
+                    int i = 0;
+                    for (; i < p.length(); i++) {
+                        int y = f + k[0] * i, x = c + k[1] * i;
+                        if (y < 0 || x < 0 || y >= n || x >= n || letras[y][x] != p.charAt(i)) break;
+                    }
+                    if (i == p.length()) {
+                        inicioF = finF = f;
+                        inicioC = finC = c;
+                        tablero.invalidate();
+                        Toast.makeText(this, p + " empieza en la casilla marcada", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                }
     }
 
     /** Celdas entre el inicio y el fin, si forman una línea recta. */
@@ -175,8 +272,8 @@ public class Juegos extends Activity {
         if (finF < 0) return l;
         int df = finF - inicioF, dc = finC - inicioC;
         if (df != 0 && dc != 0 && Math.abs(df) != Math.abs(dc)) return l;
-        int n = Math.max(Math.abs(df), Math.abs(dc));
-        for (int i = 0; i <= n; i++)
+        int largo = Math.max(Math.abs(df), Math.abs(dc));
+        for (int i = 0; i <= largo; i++)
             l.add(new int[]{inicioF + Integer.signum(df) * i, inicioC + Integer.signum(dc) * i});
         return l;
     }
@@ -187,7 +284,7 @@ public class Juegos extends Activity {
         String p = a.toString(), r = a.reverse().toString();
         String hallada = pendientes.contains(p) ? p : pendientes.contains(r) ? r : null;
         if (hallada != null) {
-            for (int[] c : trazo()) halladas[c[0]][c[1]] = true;
+            hechas.add(new int[]{inicioF, inicioC, finF, finC});
             pendientes.remove(hallada);
             listar();
             if (pendientes.isEmpty()) felicitar("Encontraste todas las palabras de " + tema[0] + ".", this::sopa);
@@ -198,15 +295,21 @@ public class Juegos extends Activity {
     // ---------- Crucigrama ----------
 
     private void crucigrama() {
-        palabras = Puzzle.crucigrama(Arrays.asList(Banco.CRUCIGRAMA), N, N, 9, azar);
-        solucion = new char[N][N];
-        escrito = new char[N][N];
-        correctas = new boolean[N][N];
+        n = nivel == 2 ? 13 : 11;
+        palabras = Puzzle.crucigrama(Arrays.asList(Banco.CRUCIGRAMA), n, n, new int[]{6, 9, 13}[nivel], azar);
+        malas = new boolean[n][n];
+        solucion = new char[n][n];
+        escrito = new char[n][n];
+        correctas = new boolean[n][n];
         for (Puzzle.Palabra p : palabras)
             for (int i = 0; i < p.texto.length(); i++)
                 solucion[p.fila + (p.horizontal ? 0 : i)][p.col + (p.horizontal ? i : 0)] = p.texto.charAt(i);
 
         LinearLayout v = pantalla("Crucigrama", "Toca una casilla y escribe. Tócala otra vez para cambiar de dirección.");
+        niveles(v, this::crucigrama);
+        progreso = Ui.texto(this, "Palabras: 0 de " + palabras.size(), 14, Ui.ORO);
+        progreso.setGravity(Gravity.CENTER);
+        v.addView(progreso, Ui.margen(this, -1, -2, 0, 8, 0, 0));
         tablero = new Tablero(this, false);
         v.addView(tablero, Ui.margen(this, -1, -2, 0, 10, 0, 10));
         pista = Ui.texto(this, "", 16, Ui.CREMA);
@@ -226,6 +329,19 @@ public class Juegos extends Activity {
             }
             v.addView(f);
         }
+        LinearLayout ayudas = new LinearLayout(this);
+        LinearLayout.LayoutParams a1 = Ui.margen(this, 0, -2, 0, 14, 5, 0), a2 = Ui.margen(this, 0, -2, 5, 14, 0, 0);
+        a1.weight = a2.weight = 1;
+        ayudas.addView(boton("Revisar", x -> {
+            for (int f = 0; f < n; f++)
+                for (int c = 0; c < n; c++) malas[f][c] = escrito[f][c] != 0 && escrito[f][c] != solucion[f][c];
+            tablero.invalidate();
+        }), a1);
+        ayudas.addView(boton("Dame una letra", x -> {
+            if (correctas[selF][selC]) return;
+            teclear(solucion[selF][selC]);
+        }), a2);
+        v.addView(ayudas);
         v.addView(boton("Otro crucigrama", x -> crucigrama()), Ui.margen(this, -1, -2, 0, 14, 0, 0));
         activa = palabras.get(0);
         selF = activa.fila;
@@ -266,14 +382,17 @@ public class Juegos extends Activity {
                 selC -= dc;
             }
             if (!correctas[selF][selC]) escrito[selF][selC] = 0;
+            malas[selF][selC] = false;
         } else {
             if (!correctas[selF][selC]) escrito[selF][selC] = t;
+            malas[selF][selC] = false;
             if (contiene(activa, selF + df, selC + dc)) {
                 selF += df;
                 selC += dc;
             }
         }
         boolean todo = true;
+        int listas = 0;
         for (Puzzle.Palabra p : palabras) {
             boolean bien = true;
             for (int i = 0; i < p.texto.length(); i++)
@@ -282,7 +401,9 @@ public class Juegos extends Activity {
                 for (int i = 0; i < p.texto.length(); i++)
                     correctas[p.fila + (p.horizontal ? 0 : i)][p.col + (p.horizontal ? i : 0)] = true;
             todo &= bien;
+            if (bien) listas++;
         }
+        progreso.setText("Palabras: " + listas + " de " + palabras.size());
         tablero.invalidate();
         if (todo) felicitar("Completaste el crucigrama.", this::crucigrama);
     }
@@ -306,15 +427,14 @@ public class Juegos extends Activity {
 
         @Override
         protected void onDraw(Canvas c) {
-            float t = getWidth() / (float) N;
+            float t = getWidth() / (float) n;
             List<int[]> marcadas = esSopa ? trazo() : Collections.<int[]>emptyList();
-            for (int f = 0; f < N; f++)
-                for (int k = 0; k < N; k++) {
+            for (int f = 0; f < n; f++)
+                for (int k = 0; k < n; k++) {
                     int color = Ui.TARJETA;
                     char letra;
                     if (esSopa) {
                         letra = letras[f][k];
-                        if (halladas[f][k]) color = VERDE;
                         for (int[] m : marcadas) if (m[0] == f && m[1] == k) color = Ui.ORO_OSCURO;
                     } else {
                         if (solucion[f][k] == 0) continue;
@@ -322,18 +442,25 @@ public class Juegos extends Activity {
                         color = 0xFFF5EEDC;
                         if (contiene(activa, f, k)) color = 0xFFF2D488;
                         if (correctas[f][k]) color = 0xFFA8DDB8;
+                        if (malas[f][k]) color = 0xFFF2A0A0;
                         if (f == selF && k == selC) color = 0xFFE0A93A;
                     }
                     p.setColor(color);
                     c.drawRoundRect(k * t + 1.5f, f * t + 1.5f, (k + 1) * t - 1.5f, (f + 1) * t - 1.5f,
                             t * 0.18f, t * 0.18f, p);
-                    if (letra != 0) {
-                        p.setColor(esSopa ? Ui.CREMA : Ui.NOCHE);
-                        p.setTextSize(t * 0.6f);
-                        p.setTextAlign(Paint.Align.CENTER);
-                        c.drawText(String.valueOf(letra), (k + 0.5f) * t, (f + 0.72f) * t, p);
-                    }
+                    if (letra != 0 && !esSopa) letra(c, letra, f, k, t, Ui.NOCHE);
                 }
+            if (esSopa) {
+                p.setStrokeCap(Paint.Cap.ROUND);              // una franja de color por palabra
+                p.setStrokeWidth(t * 0.72f);
+                for (int i = 0; i < hechas.size(); i++) {
+                    int[] h = hechas.get(i);
+                    p.setColor(COLORES[i % COLORES.length]);
+                    c.drawLine((h[1] + 0.5f) * t, (h[0] + 0.5f) * t, (h[3] + 0.5f) * t, (h[2] + 0.5f) * t, p);
+                }
+                for (int f = 0; f < n; f++)
+                    for (int k = 0; k < n; k++) letra(c, letras[f][k], f, k, t, Ui.CREMA);
+            }
             if (!esSopa) {
                 p.setColor(Ui.ROJO_NUMERO);
                 p.setTextSize(t * 0.28f);
@@ -343,11 +470,18 @@ public class Juegos extends Activity {
             }
         }
 
+        private void letra(Canvas c, char letra, int f, int k, float t, int color) {
+            p.setColor(color);
+            p.setTextSize(t * 0.6f);
+            p.setTextAlign(Paint.Align.CENTER);
+            c.drawText(String.valueOf(letra), (k + 0.5f) * t, (f + 0.72f) * t, p);
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent e) {
-            float t = getWidth() / (float) N;
-            int f = Math.max(0, Math.min(N - 1, (int) (e.getY() / t)));
-            int c = Math.max(0, Math.min(N - 1, (int) (e.getX() / t)));
+            float t = getWidth() / (float) n;
+            int f = Math.max(0, Math.min(n - 1, (int) (e.getY() / t)));
+            int c = Math.max(0, Math.min(n - 1, (int) (e.getX() / t)));
             if (!esSopa) {
                 if (e.getAction() == MotionEvent.ACTION_UP) tocar(f, c);
                 return true;
@@ -424,15 +558,399 @@ public class Juegos extends Activity {
 
     // ---------- Enseñanzas ----------
 
+    private static final String[][] GRUPOS = {
+        {"Gen", "La Ley", "¿Qué promesa de Dios necesitas recordar hoy?"},
+        {"Josh", "Libros históricos", "¿En qué decisión de hoy puedes ser fiel?"},
+        {"Job", "Poesía y sabiduría", "¿Qué le quieres decir hoy a Dios con tus palabras?"},
+        {"Isa", "Profetas", "¿Qué debes cambiar para vivir con más justicia?"},
+        {"1Macc", "Macabeos", "¿Qué te da valor cuando todo parece en contra?"},
+        {"Matt", "Evangelios", "¿Qué haría Jesús en tu lugar hoy?"},
+        {"Acts", "La Iglesia naciente", "¿Con quién puedes compartir tu fe con el ejemplo?"},
+        {"Rom", "Cartas de san Pablo", "¿A quién puedes animar o perdonar esta semana?"},
+        {"Heb", "Otras cartas", "¿Qué obra buena puedes hacer hoy?"},
+        {"Rev", "Apocalipsis", "¿Qué esperanza te sostiene?"},
+    };
+
+    private Set<String> leidas() {
+        return new HashSet<>(getSharedPreferences("arca", MODE_PRIVATE).getStringSet("leidas", new HashSet<>()));
+    }
+
     private void libros() {
-        LinearLayout v = pantalla("Enseñanzas", "Una idea central de cada libro, resumida para recordar");
-        for (Biblia.Libro l : biblia.libros) {
-            LinearLayout c = Ui.columna(this);
-            c.setPadding(dp(16), dp(12), dp(16), dp(12));
-            c.setBackground(Ui.fondo(this, 16, Ui.TARJETA));
-            c.addView(Ui.serif(this, l.nombre, 17, Ui.ORO));
-            c.addView(Ui.texto(this, ensenanzas.optString(l.codigo), 15, Ui.CREMA));
-            v.addView(c, Ui.margen(this, -1, -2, 0, 8, 0, 0));
+        Set<String> vistas = leidas();
+        LinearLayout v = pantalla("Enseñanzas", "Toca un libro. Llevas " + vistas.size() + " de 73.");
+        ProgressBar barra = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        barra.setMax(73);
+        barra.setProgress(vistas.size());
+        barra.setProgressTintList(ColorStateList.valueOf(Ui.ORO));
+        v.addView(barra, Ui.margen(this, -1, -2, 0, 8, 0, 0));
+        for (int i = 0; i < biblia.libros.size(); i++) {
+            Biblia.Libro l = biblia.libros.get(i);
+            int k = i;
+            for (String[] g : GRUPOS)
+                if (g[0].equals(l.codigo))
+                    v.addView(Ui.serif(this, g[1], 20, Ui.ORO), Ui.margen(this, -1, -2, 4, 18, 0, 2));
+            TextView t = Ui.boton(this, (vistas.contains(l.codigo) ? "✓  " : "") + l.nombre, 16, Ui.CREMA,
+                    Ui.fondo(this, 14, Ui.TARJETA), x -> detalle(k));
+            v.addView(t, Ui.margen(this, -1, -2, 0, 6, 0, 0));
+        }
+    }
+
+    private String versiculo(String referencia) {
+        String[] r = referencia.split(" ");
+        JSONArray a = biblia.capitulo(r[0], Integer.parseInt(r[1]));
+        for (int i = 0; i < a.length(); i++) {
+            JSONArray x = a.optJSONArray(i);
+            if (x.optInt(0) == Integer.parseInt(r[2])) return x.optString(1);
+        }
+        return "";
+    }
+
+    private void detalle(int i) {
+        Biblia.Libro l = biblia.libros.get(i);
+        String pregunta = GRUPOS[0][2], clave = Banco.CLAVES[0];
+        for (int k = 0, g = 0; k <= i; k++)
+            if (g < GRUPOS.length && GRUPOS[g][0].equals(biblia.libros.get(k).codigo)) pregunta = GRUPOS[g++][2];
+        for (String c : Banco.CLAVES) if (c.startsWith(l.codigo + " ")) clave = c;
+        String[] r = clave.split(" ");
+        String texto = versiculo(clave), idea = ensenanzas.optString(l.codigo);
+
+        Set<String> vistas = leidas();
+        vistas.add(l.codigo);
+        getSharedPreferences("arca", MODE_PRIVATE).edit().putStringSet("leidas", vistas).apply();
+
+        LinearLayout v = pantalla(l.nombre, "Libro " + (i + 1) + " de 73");
+        tarjeta(v, "LA ENSEÑANZA", idea);
+        if (!texto.isEmpty()) tarjeta(v, "VERSÍCULO · " + l.nombre + " " + r[1] + "," + r[2], "«" + texto + "»");
+        tarjeta(v, "PARA PENSAR HOY", pregunta);
+        v.addView(boton("▶  Escuchar", x -> {
+            voz.setSpeechRate(0.95f);
+            voz.speak(l.nombre + ". " + idea + " " + texto + ". " + pregunta, TextToSpeech.QUEUE_FLUSH, null, "e");
+        }), Ui.margen(this, -1, -2, 0, 16, 0, 0));
+        v.addView(boton("Leer el libro", x -> startActivity(new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("libro", l.codigo))), Ui.margen(this, -1, -2, 0, 10, 0, 0));
+        v.addView(boton("Siguiente libro ›", x -> detalle((i + 1) % biblia.libros.size())),
+                Ui.margen(this, -1, -2, 0, 10, 0, 0));
+    }
+
+    private void tarjeta(LinearLayout v, String rotulo, String cuerpo) {
+        LinearLayout c = Ui.columna(this);
+        c.setPadding(dp(18), dp(16), dp(18), dp(16));
+        c.setBackground(Ui.fondo(this, 18, Ui.TARJETA));
+        TextView t = Ui.texto(this, rotulo, 12, Ui.ORO);
+        t.setLetterSpacing(0.15f);
+        c.addView(t);
+        TextView b = Ui.texto(this, cuerpo, 18, Ui.CREMA);
+        b.setTypeface(Typeface.SERIF);
+        b.setPadding(0, dp(6), 0, 0);
+        c.addView(b);
+        v.addView(c, Ui.margen(this, -1, -2, 0, 12, 0, 0));
+    }
+
+    // ---------- Pintar ----------
+
+    private void pintar() {
+        LinearLayout v = pantalla("Pintar", "Elige un color y toca una zona del dibujo");
+        JSONArray dibujos;
+        try {
+            dibujos = new JSONArray(leer("dibujos.json"));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        Pintar hoja = new Pintar(this);
+        hoja.dibujar(dibujos.optJSONArray(0).optJSONArray(1));
+        HorizontalScrollView temas = new HorizontalScrollView(this);
+        LinearLayout ft = new LinearLayout(this);
+        for (int i = 0; i < dibujos.length(); i++) {
+            JSONArray d = dibujos.optJSONArray(i);
+            ft.addView(Ui.boton(this, "  " + d.optString(0) + "  ", 14, Ui.CREMA, Ui.fondo(this, 20, Ui.TARJETA),
+                    x -> hoja.dibujar(d.optJSONArray(1))), Ui.margen(this, -2, -2, 0, 0, 8, 0));
+        }
+        temas.addView(ft);
+        v.addView(temas, Ui.margen(this, -1, -2, 0, 10, 0, 8));
+        v.addView(hoja);
+
+        int[] colores = {0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047, 0xFF81D4FA, 0xFF1E88E5, 0xFF8E24AA,
+                0xFFF48FB1, 0xFF8D6E63, 0xFFD4A52F, 0xFFBDBDBD, 0xFFFFFFFF};
+        List<View> muestras = new ArrayList<>();
+        LinearLayout fila = null;
+        for (int i = 0; i < colores.length; i++) {
+            if (i % 6 == 0) {
+                fila = new LinearLayout(this);
+                fila.setGravity(Gravity.CENTER);
+                v.addView(fila, Ui.margen(this, -1, -2, 0, 8, 0, 0));
+            }
+            int col = colores[i];
+            View m = new View(this);
+            m.setBackground(Ui.fondo(this, 30, col));
+            m.setContentDescription("Color " + (i + 1));
+            muestras.add(m);
+            m.setOnClickListener(x -> {
+                hoja.color = col;
+                for (View o : muestras) o.animate().scaleX(o == x ? 1.25f : 1).scaleY(o == x ? 1.25f : 1);
+            });
+            fila.addView(m, Ui.margen(this, dp(40), dp(40), 6, 0, 6, 0));
+        }
+        TextView modo = boton("Modo: rellenar", null);
+        modo.setOnClickListener(x -> {
+            hoja.aMano = !hoja.aMano;
+            modo.setText(hoja.aMano ? "Modo: pincel" : "Modo: rellenar");
+        });
+        v.addView(modo, Ui.margen(this, -1, -2, 0, 14, 0, 0));
+        v.addView(boton("Deshacer", x -> hoja.deshacer()), Ui.margen(this, -1, -2, 0, 10, 0, 0));
+        v.addView(boton("Guardar en la galería", x -> Toast.makeText(this,
+                hoja.guardar() ? "Guardado en Imágenes/ArcaDelPacto" : "No se pudo guardar", Toast.LENGTH_LONG)
+                .show()), Ui.margen(this, -1, -2, 0, 10, 0, 0));
+    }
+
+    // ---------- Ahorcado ----------
+
+    private int racha;
+
+    private void ahorcado() {
+        String[] par = Banco.CRUCIGRAMA[azar.nextInt(Banco.CRUCIGRAMA.length)];
+        String palabra = Puzzle.limpiar(par[0]);
+        Set<Character> usadas = new HashSet<>();
+        int[] fallos = {0};
+        LinearLayout v = pantalla("Ahorcado", "Seguidas ganadas: " + racha);
+        Ahorcado figura = new Ahorcado(this);
+        v.addView(figura, new LinearLayout.LayoutParams(-1, dp(190)));
+        TextView ayuda = Ui.texto(this, "Pista: " + par[1], 16, Ui.CREMA);
+        ayuda.setGravity(Gravity.CENTER);
+        v.addView(ayuda);
+        TextView oculta = Ui.serif(this, "", 30, Ui.ORO);
+        oculta.setGravity(Gravity.CENTER);
+        oculta.setText(tapada(palabra, usadas));
+        v.addView(oculta, Ui.margen(this, -1, -2, 0, 14, 0, 14));
+        boolean[] fin = {false};
+        for (String teclas : new String[]{"ABCDEFG", "HIJKLMN", "ÑOPQRST", "UVWXYZ"}) {
+            LinearLayout f = new LinearLayout(this);
+            for (char c : teclas.toCharArray()) {
+                TextView t = Ui.boton(this, String.valueOf(c), 18, Ui.CREMA, Ui.fondo(this, 10, Ui.TARJETA), null);
+                t.setPadding(0, dp(11), 0, dp(11));
+                t.setOnClickListener(x -> {
+                    if (fin[0] || !usadas.add(c)) return;
+                    boolean esta = palabra.indexOf(c) >= 0;
+                    t.setBackground(Ui.fondo(this, 10, esta ? VERDE : ROJO));
+                    if (!esta) figura.fallos(++fallos[0]);
+                    oculta.setText(tapada(palabra, usadas));
+                    boolean gano = oculta.getText().toString().indexOf('_') < 0;
+                    if (!gano && fallos[0] < 6) return;
+                    fin[0] = true;
+                    racha = gano ? racha + 1 : 0;
+                    new AlertDialog.Builder(this).setTitle(gano ? "¡Muy bien!" : "Casi")
+                            .setMessage("La palabra era " + par[0] + ".")
+                            .setPositiveButton("Otra", (d, w) -> ahorcado())
+                            .setNegativeButton("Menú", (d, w) -> menu()).show();
+                });
+                LinearLayout.LayoutParams lp = Ui.margen(this, 0, -2, 3, 3, 3, 3);
+                lp.weight = 1;
+                f.addView(t, lp);
+            }
+            v.addView(f);
+        }
+    }
+
+    private static String tapada(String palabra, Set<Character> usadas) {
+        StringBuilder s = new StringBuilder();
+        for (char c : palabra.toCharArray()) s.append(usadas.contains(c) ? c : '_').append(' ');
+        return s.toString().trim();
+    }
+
+    private static final class Ahorcado extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int fallos;
+
+        Ahorcado(Context c) {
+            super(c);
+        }
+
+        void fallos(int n) {
+            fallos = n;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float u = getHeight() / 200f;
+            c.translate(getWidth() / 2f - 100 * u, 0);
+            c.scale(u, u);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(7);
+            p.setColor(0xFFA8743A);
+            c.drawLine(20, 190, 110, 190, p);
+            c.drawLine(50, 190, 50, 12, p);
+            c.drawLine(50, 12, 135, 12, p);
+            c.drawLine(135, 12, 135, 34, p);
+            p.setColor(Ui.CREMA);
+            p.setStrokeWidth(5);
+            if (fallos > 0) c.drawCircle(135, 52, 18, p);
+            if (fallos > 1) c.drawLine(135, 70, 135, 125, p);
+            if (fallos > 2) c.drawLine(135, 82, 110, 105, p);
+            if (fallos > 3) c.drawLine(135, 82, 160, 105, p);
+            if (fallos > 4) c.drawLine(135, 125, 115, 165, p);
+            if (fallos > 5) c.drawLine(135, 125, 155, 165, p);
+        }
+    }
+
+    // ---------- Memorama ----------
+
+    private void memorama() {
+        List<String[]> todas = new ArrayList<>(Arrays.asList(Banco.PAREJAS));
+        Collections.shuffle(todas, azar);
+        List<String[]> cartas = new ArrayList<>();               // texto y número de pareja
+        for (int i = 0; i < 8; i++) {
+            cartas.add(new String[]{todas.get(i)[0], "" + i});
+            cartas.add(new String[]{todas.get(i)[1], "" + i});
+        }
+        Collections.shuffle(cartas, azar);
+        LinearLayout v = pantalla("Memorama", "Une cada personaje con lo que le corresponde");
+        TextView cuenta = Ui.texto(this, "Intentos: 0", 16, Ui.ORO);
+        cuenta.setGravity(Gravity.CENTER);
+        v.addView(cuenta, Ui.margen(this, -1, -2, 0, 8, 0, 4));
+        TextView[] abierta = {null};
+        int[] datos = {0, 0, 0};                                // intentos, parejas, ocupado
+        LinearLayout f = null;
+        for (int i = 0; i < cartas.size(); i++) {
+            if (i % 4 == 0) {
+                f = new LinearLayout(this);
+                v.addView(f);
+            }
+            String[] carta = cartas.get(i);
+            TextView t = Ui.boton(this, "✦", 22, Ui.ORO, Ui.fondo(this, 14, 0xFF27506B, Ui.TARJETA), null);
+            t.setPadding(dp(3), dp(3), dp(3), dp(3));
+            t.setTag(carta[1]);
+            t.setOnClickListener(x -> {
+                if (datos[2] == 1 || x == abierta[0] || !t.getText().toString().equals("✦")) return;
+                voltear(t, carta[0], 0xFFF5EEDC, Ui.NOCHE, 13);
+                if (abierta[0] == null) {
+                    abierta[0] = t;
+                    return;
+                }
+                TextView otra = abierta[0];
+                abierta[0] = null;
+                cuenta.setText("Intentos: " + ++datos[0]);
+                datos[2] = 1;
+                boolean pareja = otra.getTag().equals(t.getTag());
+                t.postDelayed(() -> {
+                    datos[2] = 0;
+                    if (!pareja) {
+                        voltear(t, "✦", Ui.TARJETA, Ui.ORO, 22);
+                        voltear(otra, "✦", Ui.TARJETA, Ui.ORO, 22);
+                        return;
+                    }
+                    t.setBackground(Ui.fondo(this, 14, 0xFFA8DDB8));
+                    otra.setBackground(Ui.fondo(this, 14, 0xFFA8DDB8));
+                    if (++datos[1] == 8 && t.isAttachedToWindow())
+                        felicitar("Lo lograste en " + datos[0] + " intentos.", this::memorama);
+                }, pareja ? 450 : 1000);
+            });
+            LinearLayout.LayoutParams lp = Ui.margen(this, 0, dp(92), 3, 3, 3, 3);
+            lp.weight = 1;
+            f.addView(t, lp);
+        }
+    }
+
+    private void voltear(TextView t, String texto, int fondo, int color, float tam) {
+        t.animate().scaleX(0).setDuration(110).withEndAction(() -> {
+            t.setText(texto);
+            t.setTextColor(color);
+            t.setTextSize(tam);
+            t.setBackground(Ui.fondo(this, 14, fondo));
+            t.animate().scaleX(1).setDuration(110);
+        });
+    }
+
+    // ---------- Ordena los libros ----------
+
+    private void ordenar() {
+        int largo = 6, desde = azar.nextInt(biblia.libros.size() - largo + 1);
+        List<Biblia.Libro> orden = biblia.libros.subList(desde, desde + largo);
+        List<Biblia.Libro> mezcla = new ArrayList<>(orden);
+        Collections.shuffle(mezcla, azar);
+        LinearLayout v = pantalla("Ordena los libros", "Tócalos en el orden en que aparecen en la Biblia");
+        int[] sigue = {0, 0};                                   // siguiente, errores
+        for (Biblia.Libro l : mezcla) {
+            TextView t = Ui.boton(this, l.nombre, 18, Ui.CREMA, Ui.fondo(this, 18, Ui.TARJETA), null);
+            t.setOnClickListener(x -> {
+                if (sigue[0] >= largo || orden.indexOf(l) < sigue[0]) return;
+                if (orden.get(sigue[0]) != l) {
+                    sigue[1]++;
+                    t.animate().translationX(dp(14)).setDuration(60)
+                            .withEndAction(() -> t.animate().translationX(0).setDuration(120));
+                    return;
+                }
+                t.setText(++sigue[0] + ".  " + l.nombre);
+                t.setBackground(Ui.fondo(this, 18, VERDE));
+                if (sigue[0] == largo) felicitar("Orden completo con " + sigue[1] + " errores.", this::ordenar);
+            });
+            v.addView(t, Ui.margen(this, -1, -2, 0, 10, 0, 0));
+        }
+    }
+
+    // ---------- Completa el versículo ----------
+
+    private static String sola(String palabra) {
+        return palabra.replaceAll("^\\P{L}+|\\P{L}+$", "");
+    }
+
+    /** Palabras largas y bien escritas del versículo, sin contar la primera. */
+    private static List<String> buenas(String texto) {
+        List<String> l = new ArrayList<>();
+        String[] p = texto.split("\\s+");
+        for (int i = 1; i < p.length; i++)
+            if (sola(p[i]).length() >= 5 && sola(p[i]).matches("\\p{L}+")) l.add(sola(p[i]));
+        return l;
+    }
+
+    private void completar() {
+        String clave, texto;
+        List<String> posibles;
+        do {
+            clave = Banco.CLAVES[azar.nextInt(Banco.CLAVES.length)];
+            texto = versiculo(clave);
+            posibles = buenas(texto);
+        } while (posibles.isEmpty() || texto.length() > 220);
+        String falta = posibles.get(azar.nextInt(posibles.size()));
+        List<String> opciones = new ArrayList<>();
+        opciones.add(falta);
+        for (int i = 0; i < 300 && opciones.size() < 4; i++) {
+            List<String> otras = buenas(versiculo(Banco.CLAVES[azar.nextInt(Banco.CLAVES.length)]));
+            if (otras.isEmpty()) continue;
+            String o = otras.get(azar.nextInt(otras.size()));
+            if (!opciones.contains(o)) opciones.add(o);
+        }
+        Collections.shuffle(opciones, azar);
+        String[] r = clave.split(" ");
+        LinearLayout v = pantalla("Completa el versículo", biblia.libro(r[0]).nombre + " " + r[1] + "," + r[2]);
+        TextView q = Ui.serif(this, texto.replaceFirst(java.util.regex.Pattern.quote(falta), "______"), 20, Ui.CREMA);
+        q.setGravity(Gravity.CENTER);
+        q.setPadding(dp(18), dp(24), dp(18), dp(24));
+        q.setBackground(Ui.fondo(this, 20, Ui.TARJETA));
+        v.addView(q, Ui.margen(this, -1, -2, 0, 14, 0, 8));
+        String completo = texto;
+        for (String o : opciones) {
+            TextView t = Ui.boton(this, o, 17, Ui.CREMA, Ui.fondo(this, 18, Ui.TARJETA), null);
+            t.setOnClickListener(x -> {
+                boolean bien = o.equals(falta);
+                t.setBackground(Ui.fondo(this, 18, bien ? VERDE : ROJO));
+                if (bien) q.setText(completo);
+            });
+            v.addView(t, Ui.margen(this, -1, -2, 0, 8, 0, 0));
+        }
+        v.addView(boton("Otro versículo ›", x -> completar()), Ui.margen(this, -1, -2, 0, 16, 0, 0));
+    }
+
+    private String leer(String nombre) {
+        try (InputStream in = getAssets().open(nombre)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int k;
+            while ((k = in.read(buffer)) > 0) out.write(buffer, 0, k);
+            return new String(out.toByteArray(), "UTF-8");
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
         }
     }
 
