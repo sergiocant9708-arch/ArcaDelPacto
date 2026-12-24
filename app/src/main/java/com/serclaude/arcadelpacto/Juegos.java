@@ -622,9 +622,10 @@ public class Juegos extends Activity {
         tarjeta(v, "LA ENSEÑANZA", idea);
         if (!texto.isEmpty()) tarjeta(v, "VERSÍCULO · " + l.nombre + " " + r[1] + "," + r[2], "«" + texto + "»");
         tarjeta(v, "PARA PENSAR HOY", pregunta);
+        String dicho = l.nombre + ". " + idea + " " + texto + ". " + pregunta;
         v.addView(boton("▶  Escuchar", x -> {
             voz.setSpeechRate(0.95f);
-            voz.speak(l.nombre + ". " + idea + " " + texto + ". " + pregunta, TextToSpeech.QUEUE_FLUSH, null, "e");
+            voz.speak(dicho, TextToSpeech.QUEUE_FLUSH, null, "e");
         }), Ui.margen(this, -1, -2, 0, 16, 0, 0));
         v.addView(boton("Leer el libro", x -> startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
