@@ -4,6 +4,7 @@ import android.content.Context;
 
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -38,6 +39,18 @@ final class Biblia {
     final List<Libro> libros = new ArrayList<>();
     private String cacheCodigo;
     private JSONArray cache;
+
+    private JSONObject titulos;
+
+    /** Título corto del capítulo (propio de la app, no es parte del texto bíblico). */
+    String titulo(String codigo, int cap) {
+        try {
+            if (titulos == null) titulos = new JSONObject(leer("titulos.json"));
+            return titulos.getJSONArray(codigo).getString(cap - 1);
+        } catch (JSONException e) {
+            return "";
+        }
+    }
 
     Biblia(Context context) {
         this.context = context.getApplicationContext();

@@ -155,7 +155,7 @@ public class MainActivity extends Activity {
 
     private void elegirCapitulo(Biblia.Libro l) {
         String[] caps = new String[l.capitulos];
-        for (int i = 0; i < caps.length; i++) caps[i] = "Capítulo " + (i + 1);
+        for (int i = 0; i < caps.length; i++) caps[i] = (i + 1) + ". " + biblia.titulo(l.codigo, i + 1);
         new AlertDialog.Builder(this).setTitle(l.nombre)
                 .setItems(caps, (d, i) -> abrir(l.codigo, i + 1)).show();
     }
@@ -252,7 +252,7 @@ public class MainActivity extends Activity {
 
     private void pintar() {
         SpannableStringBuilder s = new SpannableStringBuilder();
-        s.append(biblia.libro(codigo).nombre + " " + capitulo + "\n\n");
+        s.append(biblia.libro(codigo).nombre + " " + capitulo + "\n" + biblia.titulo(codigo, capitulo) + "\n\n");
         s.setSpan(new RelativeSizeSpan(1.3f), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         s.setSpan(new ForegroundColorSpan(ORO), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         inicios.clear();
