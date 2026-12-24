@@ -184,6 +184,8 @@ public class MainActivity extends Activity {
             pestanas.addView(p, peso());
         }
         v.addView(pestanas, Ui.margen(this, -1, -2, 0, 22, 0, 4));
+        v.addView(new Portada(this, testamento.equals("AT") ? "Antiguo" : "Nuevo"),
+                new LinearLayout.LayoutParams(-1, dp(150)));
 
         LinearLayout fila = null;
         int enFila = 0, color = 0;
@@ -203,11 +205,17 @@ public class MainActivity extends Activity {
                 v.addView(fila);
                 enFila = 0;
             }
-            TextView libro = Ui.boton(this, l.nombre, 13, Ui.CREMA,
-                    Ui.fondo(this, 16, color, Ui.TARJETA), x -> elegirCapitulo(l));
-            libro.setMinHeight(dp(72));
-            fila.addView(libro, Ui.margen(this, 0, -1, 4, 4, 4, 4));
-            ((LinearLayout.LayoutParams) libro.getLayoutParams()).weight = 1;
+            Libro libro = new Libro(this, l.nombre, color);
+            libro.setOnClickListener(x -> elegirCapitulo(l));
+            LinearLayout.LayoutParams lp = Ui.margen(this, 0, dp(148), 6, 10, 6, 0);
+            lp.weight = 1;
+            fila.addView(libro, lp);
+            if (enFila == 0) {                                   // repisa de madera bajo la fila
+                View repisa = new View(this);
+                repisa.setBackground(Ui.fondo(this, 3, 0xFFA8743A, 0xFF4A2C12));
+                repisa.setElevation(dp(4));
+                v.addView(repisa, Ui.margen(this, -1, dp(10), 0, 0, 0, 4));
+            }
             enFila++;
         }
         completar(fila, enFila);
