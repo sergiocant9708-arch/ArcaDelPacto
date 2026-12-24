@@ -16,6 +16,7 @@ final class Portada extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final String arriba;
     private final float d;
+    private long inicio;
     private final ValueAnimator luz = ValueAnimator.ofFloat(0, 1);
 
     Portada(Context c, String arriba) {
@@ -32,6 +33,7 @@ final class Portada extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        inicio = android.os.SystemClock.uptimeMillis();
         luz.start();
     }
 
@@ -78,14 +80,32 @@ final class Portada extends View {
     private void linea(Canvas c, String s, float x, float y, float tam, float ancho, float t) {
         p.setTextSize(tam);
         float mide = p.measureText(s);
-        if (mide > ancho * 0.9f) p.setTextSize(tam * ancho * 0.9f / mide);
-        p.setColor(0xFFE8C468);
-        p.setShadowLayer((8 + 14 * t) * d, 0, 0, 0xFFFFC94D);
-        c.drawText(s, x, y, p);
-        p.clearShadowLayer();
-        p.setShader(new LinearGradient(0, y - tam, 0, y, new int[]{0xFFFFFBE8, 0xFFF4D684, 0xFFC08A26},
-                null, Shader.TileMode.CLAMP));
-        c.drawText(s, x, y, p);
-        p.setShader(null);
+        if (mide > ancho * 0.9f) {
+            tam *= ancho * 0.9f / mide;
+            p.setTextSize(tam);
+            mide = p.measureText(s);
+        }
+        long paso = android.os.SystemClock.uptimeMillis() - inicio;
+        float izq = x - mide / 2;
+        p.setTextAlign(Paint.Align.LEFT);
+        for (int i = 0; i < s.length(); i++) {
+            float entra = Math.max(0, Math.min(1, (paso - i * 80) / 450f));   // cada letra a su turno
+            float suave = 1 - (1 - entra) * (1 - entra);
+            float onda = (float) Math.sin(paso / 320.0 - i * 0.6) * 2 * d * entra;
+            float ly = y - (1 - suave) * 30 * d + onda;
+            String letra = s.substring(i, i + 1);
+            p.setColor(0xFFE8C468);
+            p.setAlpha(Math.round(255 * entra));
+            p.setShadowLayer((8 + 14 * t) * d, 0, 0, 0xFFFFC94D);
+            if (entra > 0) c.drawText(letra, izq, ly, p);
+            p.clearShadowLayer();
+            p.setShader(new LinearGradient(0, ly - tam, 0, ly, new int[]{0xFFFFFBE8, 0xFFF4D684, 0xFFC08A26},
+                    null, Shader.TileMode.CLAMP));
+            if (entra > 0) c.drawText(letra, izq, ly, p);
+            p.setShader(null);
+            p.setAlpha(255);
+            izq += p.measureText(letra);
+        }
+        p.setTextAlign(Paint.Align.CENTER);
     }
 }

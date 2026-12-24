@@ -23,6 +23,7 @@ import android.text.style.SuperscriptSpan;
 import android.view.ActionMode;
 import android.view.Gravity;
 import android.view.Menu;
+import android.view.MotionEvent;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
@@ -58,6 +59,7 @@ public class MainActivity extends Activity {
     private TextView texto;
     private ScrollView scroll;
     private TextView botonVoz;
+    private float tocaX, tocaY;
     private final List<Integer> inicios = new ArrayList<>();   // dónde empieza el texto de cada versículo
     private final List<String> versos = new ArrayList<>();
     private final List<Integer> numeros = new ArrayList<>();
@@ -130,6 +132,7 @@ public class MainActivity extends Activity {
         v.addView(adorno);
         TextView titulo = Ui.serif(this, "Arca del Pacto", 34, Ui.CREMA);
         titulo.setGravity(Gravity.CENTER);
+        Efectos.brillo(titulo);
         v.addView(titulo);
         TextView sub = Ui.texto(this, biblia.importada() ? "Biblia católica · archivo importado"
                 : "Biblia católica · Torres Amat", 13, Ui.GRIS);
@@ -206,7 +209,8 @@ public class MainActivity extends Activity {
                 enFila = 0;
             }
             Libro libro = new Libro(this, l.nombre, color);
-            libro.setOnClickListener(x -> elegirCapitulo(l));
+            int tono = color;
+            libro.setOnClickListener(x -> Efectos.abrirLibro(this, libro, l.nombre, tono, () -> elegirCapitulo(l)));
             LinearLayout.LayoutParams lp = Ui.margen(this, 0, dp(148), 6, 10, 6, 0);
             lp.weight = 1;
             fila.addView(libro, lp);
@@ -322,6 +326,11 @@ public class MainActivity extends Activity {
             t.setPadding(dp(14), 0, 0, 0);
             f.addView(t, peso());
             f.setOnClickListener(x -> abrir(l.codigo, cap));
+            if (i <= 12) {                                    // entran en cascada
+                f.setAlpha(0);
+                f.setTranslationX(dp(60));
+                f.animate().alpha(1).translationX(0).setStartDelay(i * 55L).setDuration(300);
+            }
             v.addView(f, Ui.margen(this, -1, -2, 0, 8, 0, 0));
         }
         mostrar(v);
@@ -407,6 +416,10 @@ public class MainActivity extends Activity {
         texto.setCustomSelectionActionModeCallback(menuSeleccion());
         pintar();
 
+        texto.setTranslationY(dp(18));
+        texto.setAlpha(0);
+        texto.animate().translationY(0).alpha(1).setStartDelay(Efectos.ocupado ? 0 : 80).setDuration(500);
+
         scroll = new ScrollView(this);
         scroll.addView(texto);
         scroll.setAlpha(0);
@@ -418,7 +431,7 @@ public class MainActivity extends Activity {
         abajo.setPadding(dp(16), dp(10), dp(16), dp(10));
         abajo.setBackgroundColor(Ui.NOCHE);
         abajo.addView(Ui.boton(this, "‹ Anterior", 14, Ui.CREMA, Ui.fondo(this, 24, Ui.TARJETA),
-                x -> mover(-1)), peso());
+                x -> hojear(-1)), peso());
         botonVoz = Ui.boton(this, "▶\uFE0E", 22, Ui.NOCHE, Ui.fondo(this, 32, 0xFFF2D488, 0xFFC9962F), x -> {
             if (sonando) detenerVoz();
             else escuchar(0);
@@ -426,7 +439,7 @@ public class MainActivity extends Activity {
         botonVoz.setContentDescription("Escuchar el capítulo");
         abajo.addView(botonVoz, Ui.margen(this, dp(64), dp(64), 14, 0, 14, 0));
         abajo.addView(Ui.boton(this, "Siguiente ›", 14, Ui.CREMA, Ui.fondo(this, 24, Ui.TARJETA),
-                x -> mover(1)), peso());
+                x -> hojear(1)), peso());
         raiz.addView(abajo);
         setContentView(raiz);
     }
@@ -442,6 +455,36 @@ public class MainActivity extends Activity {
         int t = Math.max(14, Math.min(34, prefs.getInt("letra", 19) + cambio));
         prefs.edit().putInt("letra", t).apply();
         texto.setTextSize(t);
+    }
+
+    private void hojear(int paso) {
+        int i = biblia.libros.indexOf(biblia.libro(codigo)), cap = capitulo + paso;
+        if ((cap < 1 && i == 0) || (cap > biblia.libros.get(i).capitulos && i == biblia.libros.size() - 1)) return;
+        Efectos.pasarHoja(this, scroll, texto, noche() ? Ui.NOCHE : 0xFFF7EFD9, paso, () -> {
+            mover(paso);
+            texto.animate().cancel();
+            texto.setAlpha(1);
+            texto.setTranslationY(0);
+            scroll.animate().cancel();
+            scroll.setAlpha(1);
+        });
+    }
+
+    /** Deslizar el dedo de lado también pasa la hoja. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getAction() == MotionEvent.ACTION_DOWN) {
+            tocaX = e.getX();
+            tocaY = e.getY();
+        } else if (e.getAction() == MotionEvent.ACTION_UP && pantalla == 2 && !texto.hasSelection()
+                && e.getEventTime() - e.getDownTime() < 450) {
+            float dx = e.getX() - tocaX, dy = e.getY() - tocaY;
+            if (Math.abs(dx) > dp(90) && Math.abs(dx) > Math.abs(dy) * 2) {
+                hojear(dx < 0 ? 1 : -1);
+                e.setAction(MotionEvent.ACTION_CANCEL);
+            }
+        }
+        return super.dispatchTouchEvent(e);
     }
 
     private void mover(int paso) {
