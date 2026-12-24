@@ -26,6 +26,7 @@ final class Intro extends View {
         super(c);
         this.alTerminar = alTerminar;
         setClickable(true);
+        setBackgroundColor(0xFF050410);      // tapa por completo la app
         setOnClickListener(v -> cerrar());
         setContentDescription("Arca del Pacto. Toca para entrar");
         Random r = new Random(7);
@@ -56,6 +57,7 @@ final class Intro extends View {
         float cx = w / 2, cy = h * 0.38f;
 
         p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF000000);             // el degradado hereda la opacidad del pincel
         p.setShader(new LinearGradient(0, 0, 0, h, new int[]{0xFF050410, 0xFF1C1338, 0xFF0F0D1C}, null,
                 Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
@@ -69,6 +71,7 @@ final class Intro extends View {
 
         float luz = tramo(t, 700, 2200);                                  // resplandor y rayos
         float radio = Math.max(w, h) * 0.7f * (0.3f + 0.7f * luz);
+        p.setColor(0xFF000000);             // el degradado hereda la opacidad del pincel
         p.setShader(new RadialGradient(cx, cy, radio, new int[]{alfa(0.75f * luz, 0xFFFFDF85),
                 alfa(0.18f * luz, 0xFFC9962F), 0}, new float[]{0, 0.35f, 1}, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, radio, p);
