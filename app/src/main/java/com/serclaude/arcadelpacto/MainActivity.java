@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
         else if (estado != null && estado.getInt("pantalla") == 1) elegirCapitulo(biblia.libro(estado.getString("codigo")));
         else if (getIntent().getBooleanExtra("hoy", false)) abrirHoy();
         else inicio();
+        if (estado == null) presentar();
     }
 
     @Override
@@ -116,6 +117,16 @@ public class MainActivity extends Activity {
         if (pantalla == 2) elegirCapitulo(biblia.libro(codigo));
         else if (pantalla == 1) inicio();
         else super.onBackPressed();
+    }
+
+    private void presentar() {
+        android.widget.FrameLayout raiz = findViewById(android.R.id.content);
+        final Intro[] intro = new Intro[1];
+        intro[0] = new Intro(this, () -> {
+            raiz.removeView(intro[0]);
+            if (pantalla == 0) inicio();       // para que el título anime ya a la vista
+        });
+        raiz.addView(intro[0]);
     }
 
     // ---------- Inicio ----------

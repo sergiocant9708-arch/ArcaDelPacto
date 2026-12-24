@@ -2,7 +2,7 @@
 
 App Android de la Biblia (SERCLAUDE STUDIOS).
 
-## Versión 0.7
+## Versión 0.8
 - Biblia católica de Félix Torres Amat: 73 libros. **Texto incompleto** (ver abajo).
 - Título corto en cada capítulo (escrito para la app, no es parte del texto de Torres Amat).
 - Se puede cargar otra Biblia desde un archivo `.sqlite` del teléfono (tablas `books` y `verses`, 73 libros). El repositorio no la incluye.
