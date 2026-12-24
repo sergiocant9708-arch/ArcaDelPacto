@@ -119,7 +119,7 @@ final class Intro extends View {
         p.setTypeface(Typeface.create(Typeface.SERIF, Typeface.ITALIC));
         p.setTextSize(17 * u);
         p.setColor(alfa(tramo(t, 3600, 4500), 0xFFF5EEDC));
-        c.drawText("\u00ABLámpara para mis pies es tu palabra\u00BB", cx, h * 0.71f, p);
+        c.drawText("\u00ABAntorcha para mis pies es tu palabra\u00BB", cx, h * 0.71f, p);
         p.setTextSize(13 * u);
         p.setColor(alfa(tramo(t, 3900, 4700), 0xFFA9A2C0));
         c.drawText("Salmo 118", cx, h * 0.71f + 22 * u, p);
