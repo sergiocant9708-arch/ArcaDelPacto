@@ -2,8 +2,8 @@
 
 App Android de la Biblia (SERCLAUDE STUDIOS).
 
-## Versión 0.1
-- Reina-Valera 1909: 66 libros, 1.189 capítulos.
+## Versión 0.2
+- Biblia católica de Félix Torres Amat: 73 libros. **Texto incompleto** (ver abajo).
 - Lectura del día y aviso diario a la hora elegida.
 - Subrayado de palabras en 4 colores (mantener pulsado).
 - Lectura en voz alta con la voz del teléfono.
@@ -12,9 +12,10 @@ App Android de la Biblia (SERCLAUDE STUDIOS).
 Cada cambio en `main` compila el APK y lo publica en la sección **Releases**.
 
 ## Decisiones y pendientes
-- Se pidió primero una Biblia católica (Torres Amat); la copia digital hallada está incompleta, por eso la 0.1 usa Reina-Valera 1909.
-- Cada APK se firma con una llave de prueba distinta: para actualizar hay que desinstalar el anterior (se pierden los subrayados). Falta configurar una llave fija como secreto de GitHub.
+- El usuario quiere la Biblia católica. La usada en la misa en Colombia (Sagrada Biblia de la Conferencia Episcopal Española, adaptada) tiene derechos de autor: falta pedir permiso.
+- Mientras tanto se usa Torres Amat, sacada por reconocimiento óptico de la edición de 1882: conserva ortografía antigua y errores. Los versículos que faltan salen marcados en la app.
+- Numeración de la Vulgata (por ejemplo, el Salmo 23 es el 22).
+- Cada APK se firma con una llave de prueba distinta: para actualizar hay que desinstalar el anterior. Falta una llave fija como secreto de GitHub.
 
 ## Texto
-Reina-Valera 1909, dominio público. Copia digital: BibleAquifer/ReinaValera1909 (CC0), tomada de cisnerosmusic/Concordancia-de-las-tradiciones.
-Se conserva la ortografía original. Se omitieron 18 casillas vacías por diferencias de numeración; su texto está al inicio del capítulo siguiente.
+Félix Torres Amat (1772-1847), dominio público. Copia digital: módulo TorresAmat 0.9.20 de OmarGonD/biblia-elim.

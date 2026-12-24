@@ -13,7 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Acceso al texto (Reina-Valera 1909) guardado en assets. */
+/** Acceso al texto (Torres Amat) guardado en assets. */
 final class Biblia {
     static final class Libro {
         final String codigo, nombre, testamento;
@@ -28,10 +28,10 @@ final class Biblia {
 
     /** Capítulos conocidos que rotan como lectura del día. */
     private static final String[] LECTURAS = {
-        "PSA 23", "JHN 3", "PRO 3", "MAT 5", "ROM 8", "ISA 40", "PSA 91", "1CO 13", "PHP 4", "GEN 1",
-        "MAT 6", "PSA 1", "JHN 14", "HEB 11", "ISA 53", "PSA 121", "LUK 15", "ROM 12", "JOS 1", "PSA 51",
-        "EPH 6", "JHN 15", "JAS 1", "PSA 27", "MAT 7", "ECC 3", "GAL 5", "JHN 1", "PSA 103", "1PE 5",
-        "EXO 20", "PSA 139", "COL 3", "LUK 2", "DAN 3", "PRO 4", "ACT 2", "PSA 34", "1JN 4", "REV 21"
+        "Ps 22", "John 3", "Prov 3", "Matt 5", "Rom 8", "Isa 40", "Ps 90", "1Cor 13", "Phil 4", "Gen 1",
+        "Matt 6", "Ps 1", "John 14", "Heb 11", "Isa 53", "Ps 120", "Luke 15", "Rom 12", "Josh 1", "Ps 50",
+        "Eph 6", "John 15", "Jas 1", "Ps 26", "Matt 7", "Eccl 3", "Gal 5", "John 1", "Ps 102", "1Pet 5",
+        "Exod 20", "Ps 138", "Col 3", "Luke 2", "Sir 2", "Tob 4", "Wis 7", "Ps 33", "1John 4", "Rev 21"
     };
 
     private final Context context;

@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
     private static final int[] COLORES = {0xAAFFE066, 0xAAB7E4A8, 0xAAAED3F5, 0xAAF6B8CF};
     private static final int QUITAR = 100, DESDE_AQUI = 101;
 
+    private static final String FALTA = "[Versículo no disponible en esta copia digital]";
+
     private Biblia biblia;
     private SharedPreferences prefs;
     private boolean leyendo;          // pantalla del lector abierta
@@ -121,7 +123,7 @@ public class MainActivity extends Activity {
         TextView titulo = etiqueta("Arca del Pacto", 28);
         titulo.setTypeface(Typeface.SERIF, Typeface.BOLD);
         v.addView(titulo);
-        v.addView(etiqueta("Santa Biblia · Reina-Valera 1909", 14));
+        v.addView(etiqueta("Biblia católica · Torres Amat", 14));
 
         String[] hoy = Biblia.lecturaDelDia().split(" ");
         v.addView(boton("Lectura de hoy: " + biblia.libro(hoy[0]).nombre + " " + hoy[1], x -> abrirHoy()));
@@ -261,6 +263,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < c.length(); i++) {
                 int n = c.getJSONArray(i).getInt(0);
                 String t = c.getJSONArray(i).getString(1);
+                if (t.isEmpty()) t = FALTA;
                 int a = s.length();
                 s.append(String.valueOf(n));
                 s.setSpan(new SuperscriptSpan(), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
