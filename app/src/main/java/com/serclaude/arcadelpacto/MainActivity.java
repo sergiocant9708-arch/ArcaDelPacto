@@ -7,7 +7,6 @@ import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,16 +15,17 @@ import android.speech.tts.UtteranceProgressListener;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.style.AlignmentSpan;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.SuperscriptSpan;
 import android.view.ActionMode;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -41,7 +41,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 public class MainActivity extends Activity {
-    private static final int CAFE = 0xFF3B2A14, ORO = 0xFF8A6A1F, VOZ = 0x55D9B44A;
+    private static final int VOZ = 0x66E8C468;
     private static final String[] NOMBRES_COLOR = {"Amarillo", "Verde", "Azul", "Rosa"};
     private static final int[] COLORES = {0xAAFFE066, 0xAAB7E4A8, 0xAAAED3F5, 0xAAF6B8CF};
     private static final int QUITAR = 100, DESDE_AQUI = 101;
@@ -50,13 +50,14 @@ public class MainActivity extends Activity {
 
     private Biblia biblia;
     private SharedPreferences prefs;
-    private boolean leyendo;          // pantalla del lector abierta
+    private int pantalla;             // 0 inicio, 1 capítulos, 2 lector
+    private String testamento = "AT";
     private String codigo;
     private int capitulo;
 
     private TextView texto;
     private ScrollView scroll;
-    private Button botonVoz;
+    private TextView botonVoz;
     private final List<Integer> inicios = new ArrayList<>();   // dónde empieza el texto de cada versículo
     private final List<String> versos = new ArrayList<>();
     private final List<Integer> numeros = new ArrayList<>();
@@ -82,7 +83,8 @@ public class MainActivity extends Activity {
             @Override public void onError(String id) { runOnUiThread(() -> detenerVoz()); }
         });
         Recordatorio.programar(this);
-        if (estado != null && estado.getBoolean("leyendo")) abrir(estado.getString("codigo"), estado.getInt("cap"));
+        if (estado != null && estado.getInt("pantalla") == 2) abrir(estado.getString("codigo"), estado.getInt("cap"));
+        else if (estado != null && estado.getInt("pantalla") == 1) elegirCapitulo(biblia.libro(estado.getString("codigo")));
         else if (getIntent().getBooleanExtra("hoy", false)) abrirHoy();
         else inicio();
     }
@@ -90,7 +92,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle s) {
         super.onSaveInstanceState(s);
-        s.putBoolean("leyendo", leyendo);
+        s.putInt("pantalla", pantalla);
         s.putString("codigo", codigo);
         s.putInt("cap", capitulo);
     }
@@ -109,7 +111,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (leyendo) inicio();
+        if (pantalla == 2) elegirCapitulo(biblia.libro(codigo));
+        else if (pantalla == 1) inicio();
         else super.onBackPressed();
     }
 
@@ -117,56 +120,203 @@ public class MainActivity extends Activity {
 
     private void inicio() {
         detenerVoz();
-        leyendo = false;
-        LinearLayout v = columna();
-        v.setPadding(dp(16), dp(16), dp(16), dp(32));
-        TextView titulo = etiqueta("Arca del Pacto", 28);
-        titulo.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        pantalla = 0;
+        LinearLayout v = Ui.columna(this);
+        v.setPadding(dp(16), dp(24), dp(16), dp(32));
+
+        TextView adorno = Ui.texto(this, "✦  SANTA BIBLIA  ✦", 12, Ui.ORO);
+        adorno.setGravity(Gravity.CENTER);
+        adorno.setLetterSpacing(0.3f);
+        v.addView(adorno);
+        TextView titulo = Ui.serif(this, "Arca del Pacto", 34, Ui.CREMA);
+        titulo.setGravity(Gravity.CENTER);
         v.addView(titulo);
-        v.addView(etiqueta(biblia.importada() ? "Biblia católica · archivo importado" : "Biblia católica · Torres Amat", 14));
+        TextView sub = Ui.texto(this, biblia.importada() ? "Biblia católica · archivo importado"
+                : "Biblia católica · Torres Amat", 13, Ui.GRIS);
+        sub.setGravity(Gravity.CENTER);
+        v.addView(sub);
 
+        // tarjeta grande: lectura de hoy
         String[] hoy = Biblia.lecturaDelDia().split(" ");
-        v.addView(boton("Lectura de hoy: " + biblia.libro(hoy[0]).nombre + " " + hoy[1], x -> abrirHoy()));
+        int capHoy = Integer.parseInt(hoy[1]);
+        LinearLayout heroe = Ui.columna(this);
+        heroe.setPadding(dp(22), dp(20), dp(22), dp(20));
+        heroe.setBackground(Ui.pulsable(Ui.fondo(this, 24, 0xFFF2D488, 0xFFC9962F, 0xFF7A4E12)));
+        TextView rotulo = Ui.texto(this, "LECTURA DE HOY", 12, Ui.NOCHE);
+        rotulo.setLetterSpacing(0.2f);
+        heroe.addView(rotulo);
+        heroe.addView(Ui.serif(this, biblia.libro(hoy[0]).nombre + " " + capHoy, 28, Ui.NOCHE));
+        heroe.addView(Ui.texto(this, biblia.titulo(hoy[0], capHoy), 16, Ui.NOCHE));
+        TextView leer = Ui.texto(this, "Leer ahora  ›", 14, Ui.NOCHE);
+        leer.setTypeface(Typeface.DEFAULT_BOLD);
+        leer.setPadding(0, dp(14), 0, 0);
+        heroe.addView(leer);
+        heroe.setOnClickListener(x -> abrirHoy());
+        heroe.setElevation(dp(8));
+        v.addView(heroe, Ui.margen(this, -1, -2, 0, 20, 0, 6));
+
         String ultimo = prefs.getString("ultimo", null);
-        if (ultimo != null) {
-            String[] u = ultimo.split(" ");
-            v.addView(boton("Continuar: " + biblia.libro(u[0]).nombre + " " + u[1],
-                    x -> abrir(u[0], Integer.parseInt(u[1]))));
-        }
-        v.addView(boton("Mis subrayados", x -> misSubrayados()));
+        String[] u = ultimo == null ? new String[]{"Gen", "1"} : ultimo.split(" ");
         boolean aviso = prefs.getBoolean("aviso", false);
-        v.addView(boton(aviso ? String.format(Locale.ROOT, "Aviso diario: %02d:%02d",
-                prefs.getInt("hora", 7), prefs.getInt("minuto", 0)) : "Activar aviso diario", x -> configurarAviso()));
+        v.addView(filaDe(
+                accion(ultimo == null ? "Empezar" : "Continuar", biblia.libro(u[0]).nombre + " " + u[1],
+                        x -> abrir(u[0], Integer.parseInt(u[1]))),
+                accion("Mis subrayados", "Tus versículos", x -> misSubrayados())));
+        v.addView(filaDe(
+                accion("Aviso diario", aviso ? String.format(Locale.ROOT, "%02d:%02d",
+                        prefs.getInt("hora", 7), prefs.getInt("minuto", 0)) : "Desactivado", x -> configurarAviso()),
+                accion("Otra Biblia", biblia.importada() ? "Volver a Torres Amat" : "Cargar archivo",
+                        x -> cambiarBiblia())));
 
-        v.addView(boton("Cargar otra Biblia desde un archivo", x -> startActivityForResult(
-                new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)));
-        if (biblia.importada()) {
-            v.addView(boton("Volver a Torres Amat", x -> {
-                Biblia.archivoPropio(this).delete();
-                inicio();
-            }));
+        LinearLayout pestanas = new LinearLayout(this);
+        pestanas.setBackground(Ui.fondo(this, 30, Ui.TARJETA));
+        pestanas.setPadding(dp(4), dp(4), dp(4), dp(4));
+        for (String t : new String[]{"AT", "NT"}) {
+            boolean activa = t.equals(testamento);
+            TextView p = Ui.boton(this, t.equals("AT") ? "Antiguo Testamento" : "Nuevo Testamento", 14,
+                    activa ? Ui.NOCHE : Ui.GRIS, Ui.fondo(this, 26, activa ? Ui.ORO : Ui.TARJETA), x -> {
+                        testamento = t;
+                        int y = ((ScrollView) v.getParent()).getScrollY();
+                        inicio();
+                        View raiz = ((android.view.ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
+                        raiz.post(() -> raiz.scrollTo(0, y));
+                    });
+            pestanas.addView(p, peso());
         }
+        v.addView(pestanas, Ui.margen(this, -1, -2, 0, 22, 0, 4));
 
-        String testamento = "";
+        LinearLayout fila = null;
+        int enFila = 0, color = 0;
         for (Biblia.Libro l : biblia.libros) {
-            if (!l.testamento.equals(testamento)) {
-                testamento = l.testamento;
-                TextView t = etiqueta(testamento.equals("AT") ? "Antiguo Testamento" : "Nuevo Testamento", 20);
-                t.setPadding(0, dp(20), 0, dp(8));
+            String seccion = seccion(l.codigo);
+            if (seccion != null) color = colorDe(l.codigo);
+            if (!l.testamento.equals(testamento)) continue;
+            if (seccion != null) {
+                completar(fila, enFila);
+                fila = null;
+                TextView t = Ui.serif(this, seccion, 18, Ui.ORO);
+                t.setPadding(dp(4), dp(18), 0, dp(4));
                 v.addView(t);
             }
-            v.addView(boton(l.nombre, x -> elegirCapitulo(l)));
+            if (fila == null || enFila == 3) {
+                fila = new LinearLayout(this);
+                v.addView(fila);
+                enFila = 0;
+            }
+            TextView libro = Ui.boton(this, l.nombre, 13, Ui.CREMA,
+                    Ui.fondo(this, 16, color, Ui.TARJETA), x -> elegirCapitulo(l));
+            libro.setMinHeight(dp(72));
+            fila.addView(libro, Ui.margen(this, 0, -1, 4, 4, 4, 4));
+            ((LinearLayout.LayoutParams) libro.getLayoutParams()).weight = 1;
+            enFila++;
         }
+        completar(fila, enFila);
+        mostrar(v);
+    }
+
+    private void completar(LinearLayout fila, int enFila) {
+        if (fila == null) return;
+        for (int i = enFila; i < 3; i++) fila.addView(new View(this), Ui.margen(this, 0, 1, 4, 4, 4, 4));
+        for (int i = enFila; i < 3; i++) ((LinearLayout.LayoutParams) fila.getChildAt(i).getLayoutParams()).weight = 1;
+    }
+
+    private static String seccion(String codigo) {
+        switch (codigo) {
+            case "Gen": return "La Ley";
+            case "Josh": return "Libros históricos";
+            case "Job": return "Poesía y sabiduría";
+            case "Isa": return "Profetas";
+            case "1Macc": return "Macabeos";
+            case "Matt": return "Evangelios";
+            case "Acts": return "La Iglesia naciente";
+            case "Rom": return "Cartas de san Pablo";
+            case "Heb": return "Otras cartas";
+            case "Rev": return "Apocalipsis";
+            default: return null;
+        }
+    }
+
+    private static int colorDe(String codigo) {
+        switch (codigo) {
+            case "Gen": case "Acts": return 0xFF6B4A1E;
+            case "Josh": case "Rom": return 0xFF27506B;
+            case "Job": case "Heb": return 0xFF5B2F6E;
+            case "Isa": case "Rev": return 0xFF7A2E35;
+            case "Matt": return 0xFF8A6A1F;
+            default: return 0xFF2F5E47;
+        }
+    }
+
+    private LinearLayout filaDe(View a, View b) {
+        LinearLayout f = new LinearLayout(this);
+        for (View x : new View[]{a, b}) {
+            LinearLayout.LayoutParams p = Ui.margen(this, 0, -1, 4, 4, 4, 4);
+            p.weight = 1;
+            f.addView(x, p);
+        }
+        return f;
+    }
+
+    private View accion(String titulo, String detalle, View.OnClickListener al) {
+        LinearLayout c = Ui.columna(this);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setBackground(Ui.pulsable(Ui.fondo(this, 18, Ui.TARJETA)));
+        c.addView(Ui.serif(this, titulo, 15, Ui.ORO));
+        c.addView(Ui.texto(this, detalle, 12, Ui.GRIS));
+        c.setOnClickListener(al);
+        return c;
+    }
+
+    private void cambiarBiblia() {
+        if (biblia.importada()) {
+            Biblia.archivoPropio(this).delete();
+            inicio();
+        } else {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2);
+        }
+    }
+
+    /** Pone una pantalla desplazable sobre el fondo de noche, con aparición suave. */
+    private void mostrar(View contenido) {
         ScrollView s = new ScrollView(this);
-        s.addView(v);
+        s.setBackground(Ui.fondo(this, 0, Ui.NOCHE2, Ui.NOCHE, Ui.NOCHE));
+        s.setFillViewport(true);
+        s.addView(contenido);
+        s.setAlpha(0);
+        s.animate().alpha(1).setDuration(220);
         setContentView(s);
     }
 
+    // ---------- Capítulos ----------
+
     private void elegirCapitulo(Biblia.Libro l) {
-        String[] caps = new String[l.capitulos];
-        for (int i = 0; i < caps.length; i++) caps[i] = (i + 1) + ". " + biblia.titulo(l.codigo, i + 1);
-        new AlertDialog.Builder(this).setTitle(l.nombre)
-                .setItems(caps, (d, i) -> abrir(l.codigo, i + 1)).show();
+        detenerVoz();
+        pantalla = 1;
+        codigo = l.codigo;
+        LinearLayout v = Ui.columna(this);
+        v.setPadding(dp(16), dp(16), dp(16), dp(32));
+        v.addView(Ui.boton(this, "‹  Libros", 14, Ui.ORO, Ui.fondo(this, 20, Ui.TARJETA), x -> inicio()),
+                Ui.margen(this, dp(110), -2, 0, 0, 0, 8));
+        v.addView(Ui.serif(this, l.nombre, 32, Ui.CREMA));
+        v.addView(Ui.texto(this, l.capitulos + (l.capitulos == 1 ? " capítulo" : " capítulos"), 13, Ui.GRIS));
+        for (int i = 1; i <= l.capitulos; i++) {
+            int cap = i;
+            LinearLayout f = new LinearLayout(this);
+            f.setGravity(Gravity.CENTER_VERTICAL);
+            f.setPadding(dp(12), dp(10), dp(12), dp(10));
+            f.setBackground(Ui.pulsable(Ui.fondo(this, 16, Ui.TARJETA)));
+            TextView n = Ui.serif(this, String.valueOf(cap), 16, Ui.NOCHE);
+            n.setGravity(Gravity.CENTER);
+            n.setBackground(Ui.fondo(this, 22, 0xFFF2D488, 0xFFC9962F));
+            f.addView(n, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            TextView t = Ui.texto(this, biblia.titulo(l.codigo, cap), 15, Ui.CREMA);
+            t.setPadding(dp(14), 0, 0, 0);
+            f.addView(t, peso());
+            f.setOnClickListener(x -> abrir(l.codigo, cap));
+            v.addView(f, Ui.margen(this, -1, -2, 0, 8, 0, 0));
+        }
+        mostrar(v);
     }
 
     private void configurarAviso() {
@@ -208,44 +358,76 @@ public class MainActivity extends Activity {
         abrir(hoy[0], Integer.parseInt(hoy[1]));
     }
 
+    private boolean noche() {
+        return prefs.getBoolean("noche", false);
+    }
+
     private void abrir(String cod, int cap) {
         detenerVoz();
-        leyendo = true;
+        pantalla = 2;
         codigo = cod;
         capitulo = cap;
         prefs.edit().putString("ultimo", cod + " " + cap).apply();
+        Biblia.Libro libro = biblia.libro(cod);
 
-        LinearLayout raiz = columna();
-        LinearLayout arriba = fila();
-        arriba.addView(boton("Libros", x -> inicio()), peso());
-        arriba.addView(boton("A-", x -> tamano(-2)), peso());
-        arriba.addView(boton("A+", x -> tamano(2)), peso());
+        LinearLayout raiz = Ui.columna(this);
+        raiz.setBackgroundColor(noche() ? Ui.NOCHE : 0xFFF7EFD9);
+
+        LinearLayout arriba = new LinearLayout(this);
+        arriba.setGravity(Gravity.CENTER_VERTICAL);
+        arriba.setPadding(dp(10), dp(8), dp(10), dp(8));
+        arriba.setBackgroundColor(Ui.NOCHE);
+        arriba.addView(chico("‹", 22, x -> elegirCapitulo(libro)));
+        TextView t = Ui.serif(this, libro.nombre + " " + cap, 17, Ui.CREMA);
+        t.setGravity(Gravity.CENTER);
+        arriba.addView(t, peso());
+        arriba.addView(chico("A−", 14, x -> tamano(-2)));
+        arriba.addView(chico("A+", 16, x -> tamano(2)));
+        arriba.addView(chico(noche() ? "☀\uFE0E" : "☾\uFE0E", 17, x -> {
+            prefs.edit().putBoolean("noche", !noche()).apply();
+            abrir(codigo, capitulo);
+        }));
         raiz.addView(arriba);
 
         texto = new TextView(this);
-        texto.setTextColor(0xFF231A0C);
+        texto.setTextColor(noche() ? 0xFFE9E2CE : 0xFF2A1E0E);
         texto.setTypeface(Typeface.SERIF);
         texto.setTextSize(prefs.getInt("letra", 19));
-        texto.setLineSpacing(0, 1.25f);
-        texto.setPadding(dp(20), dp(12), dp(20), dp(24));
+        texto.setLineSpacing(0, 1.35f);
+        texto.setPadding(dp(22), dp(20), dp(22), dp(32));
         texto.setTextIsSelectable(true);
         texto.setCustomSelectionActionModeCallback(menuSeleccion());
         pintar();
 
         scroll = new ScrollView(this);
         scroll.addView(texto);
+        scroll.setAlpha(0);
+        scroll.animate().alpha(1).setDuration(260);
         raiz.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout abajo = fila();
-        abajo.addView(boton("Anterior", x -> mover(-1)), peso());
-        botonVoz = boton("Escuchar", x -> {
+        LinearLayout abajo = new LinearLayout(this);
+        abajo.setGravity(Gravity.CENTER_VERTICAL);
+        abajo.setPadding(dp(16), dp(10), dp(16), dp(10));
+        abajo.setBackgroundColor(Ui.NOCHE);
+        abajo.addView(Ui.boton(this, "‹ Anterior", 14, Ui.CREMA, Ui.fondo(this, 24, Ui.TARJETA),
+                x -> mover(-1)), peso());
+        botonVoz = Ui.boton(this, "▶\uFE0E", 22, Ui.NOCHE, Ui.fondo(this, 32, 0xFFF2D488, 0xFFC9962F), x -> {
             if (sonando) detenerVoz();
             else escuchar(0);
         });
-        abajo.addView(botonVoz, peso());
-        abajo.addView(boton("Siguiente", x -> mover(1)), peso());
+        botonVoz.setContentDescription("Escuchar el capítulo");
+        abajo.addView(botonVoz, Ui.margen(this, dp(64), dp(64), 14, 0, 14, 0));
+        abajo.addView(Ui.boton(this, "Siguiente ›", 14, Ui.CREMA, Ui.fondo(this, 24, Ui.TARJETA),
+                x -> mover(1)), peso());
         raiz.addView(abajo);
         setContentView(raiz);
+    }
+
+    private TextView chico(String t, float sp, View.OnClickListener al) {
+        TextView b = Ui.boton(this, t, sp, Ui.ORO, Ui.fondo(this, 20, Ui.TARJETA), al);
+        b.setPadding(0, 0, 0, 0);
+        b.setLayoutParams(Ui.margen(this, dp(40), dp(40), 3, 0, 3, 0));
+        return b;
     }
 
     private void tamano(int cambio) {
@@ -269,11 +451,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void parte(SpannableStringBuilder s, String t, float escala, int color) {
+        int a = s.length();
+        s.append(t);
+        s.setSpan(new RelativeSizeSpan(escala), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(color), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
     private void pintar() {
         SpannableStringBuilder s = new SpannableStringBuilder();
-        s.append(biblia.libro(codigo).nombre + " " + capitulo + "\n" + biblia.titulo(codigo, capitulo) + "\n\n");
-        s.setSpan(new RelativeSizeSpan(1.3f), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new ForegroundColorSpan(ORO), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int oro = noche() ? Ui.ORO : Ui.ORO_OSCURO;
+        parte(s, biblia.libro(codigo).nombre.toUpperCase(new Locale("es")) + "\n", 0.75f, oro);
+        parte(s, capitulo + "\n", 3f, oro);
+        parte(s, biblia.titulo(codigo, capitulo) + "\n", 1.15f, noche() ? Ui.CREMA : 0xFF4A3617);
+        parte(s, "✦\n\n", 0.9f, oro);
+        s.setSpan(new AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER), 0, s.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         inicios.clear();
         versos.clear();
         numeros.clear();
@@ -287,19 +480,23 @@ public class MainActivity extends Activity {
                 s.append(String.valueOf(n));
                 s.setSpan(new SuperscriptSpan(), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 s.setSpan(new RelativeSizeSpan(0.65f), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                s.setSpan(new ForegroundColorSpan(ORO), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                s.setSpan(new ForegroundColorSpan(oro), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 s.append(' ');
                 numeros.add(n);
                 inicios.add(s.length());
                 versos.add(t);
-                s.append(t).append("\n");
+                int ini = s.length();
+                s.append(t);
+                if (t.equals(FALTA)) s.setSpan(new ForegroundColorSpan(0xFF8E8799), ini, s.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                s.append("\n\n");
             }
             JSONArray marcas = marcas(clave());
             for (int i = 0; i < marcas.length(); i++) {
                 JSONArray m = marcas.getJSONArray(i);       // [versículo, desde, hasta, color]
                 int v = numeros.indexOf(m.getInt(0));
                 if (v < 0) continue;
-                s.setSpan(new BackgroundColorSpan(COLORES[m.getInt(3)]),
+                s.setSpan(new BackgroundColorSpan(noche() ? (COLORES[m.getInt(3)] & 0x00FFFFFF) | 0x55000000 : COLORES[m.getInt(3)]),
                         inicios.get(v) + m.getInt(1), inicios.get(v) + m.getInt(2),
                         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
@@ -428,7 +625,7 @@ public class MainActivity extends Activity {
         }
         detenerVoz();
         sonando = true;
-        botonVoz.setText("Detener");
+        botonVoz.setText("■");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         for (int i = desde; i < versos.size(); i++) {
             voz.speak(versos.get(i), TextToSpeech.QUEUE_ADD, null, tanda + ":" + i);
@@ -458,7 +655,7 @@ public class MainActivity extends Activity {
     private void detenerVoz() {
         tanda++;
         if (voz != null) voz.stop();
-        if (sonando && botonVoz != null) botonVoz.setText("Escuchar");
+        if (sonando && botonVoz != null) botonVoz.setText("▶\uFE0E");
         sonando = false;
         if (texto != null && marcaVoz != null && texto.getText() instanceof android.text.Spannable) {
             ((android.text.Spannable) texto.getText()).removeSpan(marcaVoz);
@@ -470,38 +667,10 @@ public class MainActivity extends Activity {
     // ---------- Vistas ----------
 
     private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
-    }
-
-    private LinearLayout columna() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
-
-    private LinearLayout fila() {
-        return new LinearLayout(this);
+        return Ui.dp(this, v);
     }
 
     private LinearLayout.LayoutParams peso() {
         return new LinearLayout.LayoutParams(0, -2, 1);
-    }
-
-    private TextView etiqueta(String t, int sp) {
-        TextView v = new TextView(this);
-        v.setText(t);
-        v.setTextSize(sp);
-        v.setTextColor(CAFE);
-        return v;
-    }
-
-    private Button boton(String t, View.OnClickListener accion) {
-        Button b = new Button(this);
-        b.setText(t);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(CAFE));
-        b.setOnClickListener(accion);
-        return b;
     }
 }
