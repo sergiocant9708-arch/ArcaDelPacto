@@ -4,3 +4,5 @@ local.properties
 *.apk
 *.jks
 *.keystore
+app/libs/
+app/src/main/assets/voz/

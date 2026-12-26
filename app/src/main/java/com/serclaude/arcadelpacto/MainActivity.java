@@ -10,8 +10,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -64,9 +62,7 @@ public class MainActivity extends Activity {
     private final List<String> versos = new ArrayList<>();
     private final List<Integer> numeros = new ArrayList<>();
 
-    private TextToSpeech voz;
-    private boolean vozLista, sonando;
-    private int tanda;                 // descarta avisos de una lectura anterior
+    private boolean sonando;                 // descarta avisos de una lectura anterior
     private BackgroundColorSpan marcaVoz;
 
     @Override
@@ -74,16 +70,6 @@ public class MainActivity extends Activity {
         super.onCreate(estado);
         biblia = new Biblia(this);
         prefs = getSharedPreferences("arca", MODE_PRIVATE);
-        voz = new TextToSpeech(this, r -> {
-            if (r != TextToSpeech.SUCCESS) return;
-            int idioma = voz.setLanguage(new Locale("es", "US"));
-            vozLista = idioma != TextToSpeech.LANG_MISSING_DATA && idioma != TextToSpeech.LANG_NOT_SUPPORTED;
-        });
-        voz.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) { runOnUiThread(() -> alEmpezar(id)); }
-            @Override public void onDone(String id) { runOnUiThread(() -> alTerminar(id)); }
-            @Override public void onError(String id) { runOnUiThread(() -> detenerVoz()); }
-        });
         Recordatorio.programar(this);
         if (estado != null && estado.getInt("pantalla") == 2) abrir(estado.getString("codigo"), estado.getInt("cap"));
         else if (estado != null && estado.getInt("pantalla") == 1) elegirCapitulo(biblia.libro(estado.getString("codigo")));
@@ -109,7 +95,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        voz.shutdown();
+        Voz.detener();
         super.onDestroy();
     }
 
@@ -687,26 +673,30 @@ public class MainActivity extends Activity {
     // ---------- Voz ----------
 
     private void escuchar(int desde) {
-        if (!vozLista) {
-            Toast.makeText(this, "Instala una voz en español en Ajustes > Salida de texto a voz.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
         detenerVoz();
         sonando = true;
         botonVoz.setText("■");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        for (int i = desde; i < versos.size(); i++) {
-            voz.speak(versos.get(i), TextToSpeech.QUEUE_ADD, null, tanda + ":" + i);
-        }
+        if (!Voz.lista()) Toast.makeText(this, "Preparando la voz…", Toast.LENGTH_SHORT).show();
+        Voz.hablar(this, versos.subList(desde, versos.size()), 1.05f, new Voz.Oyente() {
+            @Override public void empieza(int i) {
+                marcar(desde + i);
+            }
+
+            @Override public void termina() {
+                detenerVoz();
+            }
+
+            @Override public void falla() {
+                detenerVoz();
+                Toast.makeText(MainActivity.this, "No se pudo usar la voz en este celular", Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
-    private void alEmpezar(String id) {
-        String[] p = id.split(":");
-        if (!sonando || Integer.parseInt(p[0]) != tanda) return;
-        int i = Integer.parseInt(p[1]);
+    private void marcar(int i) {
         CharSequence cs = texto.getText();
-        if (!(cs instanceof android.text.Spannable)) return;
+        if (!sonando || !(cs instanceof android.text.Spannable) || i >= versos.size()) return;
         android.text.Spannable s = (android.text.Spannable) cs;
         if (marcaVoz != null) s.removeSpan(marcaVoz);
         marcaVoz = new BackgroundColorSpan(VOZ);
@@ -716,14 +706,8 @@ public class MainActivity extends Activity {
         if (l != null) scroll.smoothScrollTo(0, Math.max(0, l.getLineTop(l.getLineForOffset(inicios.get(i))) - dp(60)));
     }
 
-    private void alTerminar(String id) {
-        String[] p = id.split(":");
-        if (Integer.parseInt(p[0]) == tanda && Integer.parseInt(p[1]) == versos.size() - 1) detenerVoz();
-    }
-
     private void detenerVoz() {
-        tanda++;
-        if (voz != null) voz.stop();
+        if (sonando) Voz.detener();
         if (sonando && botonVoz != null) botonVoz.setText("▶\uFE0E");
         sonando = false;
         if (texto != null && marcaVoz != null && texto.getText() instanceof android.text.Spannable) {

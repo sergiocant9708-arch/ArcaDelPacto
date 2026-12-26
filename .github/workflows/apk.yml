@@ -17,9 +17,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Descargar el motor y la voz
+        run: |
+          set -e
+          B=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -sSfL -o /tmp/motor.aar $B/v1.12.40/sherpa-onnx-1.12.40.aar
+          curl -sSfL -o /tmp/voz.tar.bz2 $B/tts-models/vits-piper-es_MX-claude-high.tar.bz2
+          echo "a7699d6a2e638a38791b2459cb0099c7577e6e5fca6b8ae916742c872a618b82  /tmp/motor.aar" | sha256sum -c
+          echo "ec33fb689c248fe64810aab564cba97babf0f506672cfd404928d46e751a4721  /tmp/voz.tar.bz2" | sha256sum -c
+          mkdir -p app/libs /tmp/voz app/src/main/assets/voz/espeak-ng-data/lang
+          cp /tmp/motor.aar app/libs/sherpa-onnx.aar
+          tar -xjf /tmp/voz.tar.bz2 -C /tmp/voz --strip-components=1
+          cp /tmp/voz/*.onnx /tmp/voz/tokens.txt app/src/main/assets/voz/
+          D=/tmp/voz/espeak-ng-data
+          cp $D/phontab $D/phonindex $D/phondata $D/intonations $D/es_dict app/src/main/assets/voz/espeak-ng-data/
+          cp -r $D/lang/roa app/src/main/assets/voz/espeak-ng-data/lang/
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk ArcaDelPacto.apk
       - name: Publicar el APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v0.14-${{ github.run_number }}" ArcaDelPacto.apk --title "Arca del Pacto ${{ github.run_number }}" --notes "APK de prueba" --latest
+        run: gh release create "v0.15-${{ github.run_number }}" ArcaDelPacto.apk --title "Arca del Pacto ${{ github.run_number }}" --notes "APK de prueba" --latest

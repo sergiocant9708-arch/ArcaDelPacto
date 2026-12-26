@@ -11,7 +11,6 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
-import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -55,7 +54,6 @@ public class Juegos extends Activity {
     private TextView progreso;
     private boolean enMenu = true;
     private Biblia biblia;
-    private TextToSpeech voz;
     private JSONObject ensenanzas;
     private String esperado;
     private TextView resultado;
@@ -80,9 +78,6 @@ public class Juegos extends Activity {
     protected void onCreate(Bundle estado) {
         super.onCreate(estado);
         biblia = new Biblia(this);
-        voz = new TextToSpeech(this, r -> {
-            if (r == TextToSpeech.SUCCESS) voz.setLanguage(new Locale("es", "US"));
-        });
         try (InputStream in = getAssets().open("ensenanzas.json")) {
             byte[] b = new byte[in.available()];
             int n = 0, k;
@@ -96,7 +91,7 @@ public class Juegos extends Activity {
 
     @Override
     protected void onDestroy() {
-        voz.shutdown();
+        Voz.detener();
         super.onDestroy();
     }
 
@@ -272,7 +267,7 @@ public class Juegos extends Activity {
 
     private LinearLayout pantalla(String titulo, String detalle) {
         enMenu = false;
-        voz.stop();
+        Voz.detener();
         LinearLayout v = Ui.columna(this);
         v.setPadding(dp(16), dp(16), dp(16), dp(28));
         v.addView(Ui.boton(this, "‹  Volver", 14, Ui.ORO, Ui.fondo(this, 20, Ui.TARJETA), x -> onBackPressed()),
@@ -619,8 +614,7 @@ public class Juegos extends Activity {
             LinearLayout.LayoutParams a = Ui.margen(this, 0, -2, 0, 8, 6, 4), b = Ui.margen(this, 0, -2, 6, 8, 0, 4);
             a.weight = b.weight = 1;
             f.addView(boton("Escuchar", x -> {
-                voz.setSpeechRate(0.7f);
-                voz.speak(n[0], TextToSpeech.QUEUE_FLUSH, null, "n");
+                                Voz.decir(this, n[0] + ".", 0.8f);
             }), a);
             f.addView(boton("Ahora tú", x -> repetir(n[0], r)), b);
             c.addView(f);
@@ -630,7 +624,7 @@ public class Juegos extends Activity {
     }
 
     private void repetir(String nombre, TextView donde) {
-        voz.stop();
+        Voz.detener();
         esperado = nombre;
         resultado = donde;
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -726,8 +720,7 @@ public class Juegos extends Activity {
         tarjeta(v, "PARA PENSAR HOY", pregunta);
         String dicho = l.nombre + ". " + idea + " " + texto + ". " + pregunta;
         v.addView(boton("▶  Escuchar", x -> {
-            voz.setSpeechRate(0.95f);
-            voz.speak(dicho, TextToSpeech.QUEUE_FLUSH, null, "e");
+                        Voz.decir(this, dicho, 1.05f);
         }), Ui.margen(this, -1, -2, 0, 16, 0, 0));
         v.addView(boton("Leer el libro", x -> startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
